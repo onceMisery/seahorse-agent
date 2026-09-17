@@ -236,6 +236,82 @@ class KernelPolicyAdjustmentTicketReviewTests {
                 () -> f.service().decideBatch(tooMany, PolicyAdjustmentTicketStatus.APPROVED, "alice", "ok"));
     }
 
+    // ------------------------------------------------------------------
+    // 基线自动接续
+    // ------------------------------------------------------------------
+
+    @Test
+    void shouldUseTheConfiguredBaselineForTheFirstReviewOnly() {
+        Fixture f = new Fixture();
+        f.givenAppliedTicket();
+
+        PolicyAdjustmentTicketReview first = f.service().reviewAppliedTickets(
+                TENANT, "batch-1", ReviewMeasurement.of(0.60D, 0.75D, "eval"))
+                .reviews().get(0);
+
+        assertEquals(0.60D, first.baselinePassRate(), 0.0001D,
+                "首访没有历史可比，只能用配置里那个刻画\"落地前水平\"的基线");
+        assertEquals(0.75D, first.currentPassRate(), 0.0001D);
+        assertEquals(PreviousProposalOutcome.Status.VERIFIED_IMPROVED, first.outcome());
+    }
+
+    @Test
+    void shouldChainEachTicketBaselineFromItsPreviousReview() {
+        Fixture f = new Fixture();
+        f.givenAppliedTicket();
+
+        f.service().reviewAppliedTickets(TENANT, "batch-1", ReviewMeasurement.of(0.60D, 0.75D, "eval"));
+        // 越过冷却期，否则第二次会被跳过
+        f.advance(Duration.ofHours(25));
+        // 0.70 相比配置基线 0.60 仍是改善，但相比上次测到的 0.75 已经下滑——
+        // 回访要回答的是"最近这次改动之后还在变好吗"，所以这里必须判回归
+        PolicyAdjustmentTicketReview second = f.service().reviewAppliedTickets(
+                TENANT, "batch-2", ReviewMeasurement.of(0.60D, 0.70D, "eval"))
+                .reviews().get(0);
+
+        assertEquals(0.75D, second.baselinePassRate(), 0.0001D,
+                "第二次以后应当拿上次测到的通过率当基线，而不是永远跟同一个远古值比");
+        assertEquals(0.70D, second.currentPassRate(), 0.0001D);
+        assertEquals(-0.05D, second.currentPassRate() - second.baselinePassRate(), 0.0001D);
+        assertEquals(PreviousProposalOutcome.Status.REGRESSED, second.outcome());
+        assertTrue(second.rollbackRecommended());
+    }
+
+    @Test
+    void shouldFallBackToTheConfiguredBaselineWhenThePreviousReviewHasNoRate() {
+        Fixture f = new Fixture();
+        PolicyAdjustmentTicket ticket = f.givenAppliedTicket();
+        // 历史数据里可能存在没有通过率的回访记录（早期版本允许不可测量也落库）
+        f.reviews.save(PolicyAdjustmentTicketReview.of(
+                "rev-legacy", ticket, "batch-legacy",
+                new ReviewMeasurement(0.60D, null, "eval"),
+                PreviousProposalOutcome.awaitingMeasurement(), NOW.minus(Duration.ofDays(10))));
+
+        PolicyAdjustmentTicketReviewRunResult result = f.service().reviewAppliedTickets(
+                TENANT, "batch-1", ReviewMeasurement.of(0.60D, 0.75D, "eval"));
+
+        assertEquals(1, result.reviews().size(), "上次记录残缺不该让本次回访写不出来");
+        assertEquals(0.60D, result.reviews().get(0).baselinePassRate(), 0.0001D,
+                "取不到上次通过率时回退到配置基线，不能把 null 当基线算出一个荒谬的 delta");
+    }
+
+    @Test
+    void shouldReportHowManyReviewsCarriedOverTheirBaseline() {
+        Fixture f = new Fixture();
+        f.givenAppliedTicket();
+
+        PolicyAdjustmentTicketReviewRunResult first = f.service().reviewAppliedTickets(
+                TENANT, "batch-1", ReviewMeasurement.of(0.60D, 0.75D, "eval"));
+        assertFalse(first.note().contains("沿用"), "首访没有可接续的基线");
+
+        f.advance(Duration.ofHours(25));
+        PolicyAdjustmentTicketReviewRunResult second = f.service().reviewAppliedTickets(
+                TENANT, "batch-2", ReviewMeasurement.of(0.60D, 0.70D, "eval"));
+
+        assertTrue(second.note().contains("其中 1 条沿用上次回访的通过率作为基线"),
+                "接续了多少条要能在 note 里看出来——否则配了固定基线却没生效会无从解释");
+    }
+
     /** 测试的固定时间需要能被推进，才能覆盖冷却期。 */
     private static final class MutableClock extends Clock {
         private Instant now;
@@ -351,6 +427,10 @@ class KernelPolicyAdjustmentTicketReviewTests {
 
         private PolicyAdjustmentTicket givenAppliedTicket() {
             return givenTicket(PolicyAdjustmentTicketStatus.APPLIED);
+        }
+
+        private void advance(Duration duration) {
+            clock.advance(duration);
         }
 
         private PolicyAdjustmentTicket givenTicket(PolicyAdjustmentTicketStatus status) {

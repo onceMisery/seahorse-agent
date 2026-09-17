@@ -181,22 +181,36 @@ public class KernelPolicyAdjustmentTicketService implements PolicyAdjustmentTick
         Instant now = clock.instant();
         List<PolicyAdjustmentTicketReview> written = new ArrayList<>();
         int skipped = 0;
+        int carriedOverBaselines = 0;
         for (PolicyAdjustmentTicket ticket : tickets) {
             PolicyAdjustmentTicketReview previous = latest.get(ticket.ticketId());
             if (previous != null && previous.reviewedAt().plus(policy.reviewCooldown()).isAfter(now)) {
                 skipped++;
                 continue;
             }
+            // 基线自动接续：第二次及以后的回访拿"上次测到的通过率"当基线。
+            // 配置里那个固定基线只用于首次——它刻画的是"工单落地之前"的水平，
+            // 拿它去比第二次回访，等于每次都在跟同一个远古值比，看不出最新一次改动的效果。
+            ReviewMeasurement effective = measurement;
+            if (previous != null && previous.currentPassRate() != null) {
+                effective = measurement.withBaseline(previous.currentPassRate());
+                carriedOverBaselines++;
+            }
             PreviousProposalOutcome outcome = PreviousProposalOutcome.of(
-                    measurement.delta(), policy.evalImprovementThreshold());
+                    effective.delta(), policy.evalImprovementThreshold());
             PolicyAdjustmentTicketReview review = PolicyAdjustmentTicketReview.of(
-                    nextReviewId(), ticket, safeBatch, measurement, outcome, now);
+                    nextReviewId(), ticket, safeBatch, effective, outcome, now);
             reviewRepository.save(review);
             written.add(review);
         }
         String note = String.format(Locale.ROOT,
                 "扫描 %d 张已落地工单，写入 %d 条回访记录，跳过 %d 张（冷却期 %s 内）",
                 tickets.size(), written.size(), skipped, policy.reviewCooldown());
+        if (carriedOverBaselines > 0) {
+            // 只有真的接续了才说——否则每轮都挂一句"其中 0 条沿用"，既没信息量又让人怀疑
+            note += String.format(Locale.ROOT, "；其中 %d 条沿用上次回访的通过率作为基线",
+                    carriedOverBaselines);
+        }
         return new PolicyAdjustmentTicketReviewRunResult(written, tickets.size(), skipped, note);
     }
 

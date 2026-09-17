@@ -51,6 +51,20 @@ public record ReviewMeasurement(Double baselinePassRate, Double currentPassRate,
         return new ReviewMeasurement(baselinePassRate, currentPassRate, source);
     }
 
+    /**
+     * 换一个基线，保留当前值与来源。
+     *
+     * <p>用于<b>基线自动接续</b>：一张工单被回访多次时，第二次以后不该再拿配置里那个
+     * 固定的基线去比——它反映的是"工单落地前"的水平，只能用于判定第一次的效果。
+     * 之后每一次的合理基线是"上一次回访测到的通过率"，这样每张工单各自串成一条链，
+     * 能回答"上一次判定为改善之后，是在继续改善还是又开始下滑"。
+     *
+     * @param baselinePassRate 新基线；传 null 会得到一个不可测量的实例
+     */
+    public ReviewMeasurement withBaseline(Double baselinePassRate) {
+        return new ReviewMeasurement(baselinePassRate, currentPassRate, source);
+    }
+
     public boolean measurable() {
         return baselinePassRate != null && currentPassRate != null;
     }

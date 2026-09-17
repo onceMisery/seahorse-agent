@@ -99,9 +99,14 @@ public interface PolicyAdjustmentTicketManagementInboundPort {
      * <p>注意：<b>回访不会改变工单状态</b>。判定为回归时记录打上建议回滚标记，
      * 由人在配置侧还原后再点回滚——系统没有真的还原任何配置，自动迁移只会让工单撒谎。
      *
+     * <p><b>基线会自动接续</b>：{@code measurement} 里的基线只用于某张工单的<b>首次</b>回访
+     * ——它刻画的是"工单落地之前"的水平。第二次及以后改用该工单上一次回访测到的通过率
+     * 当基线，于是每张工单各自串成一条链，能回答"上次判定改善之后，是在继续改善还是
+     * 又开始下滑"。永远跟同一个固定值比，只会每次都得出同一个结论。
+     *
      * @param tenantId    租户
      * @param batchId     回访批次；同一批次重复提交不会产生第二条记录
-     * @param measurement 评测测量结果
+     * @param measurement 评测测量结果；基线仅在首次回访时生效
      */
     default PolicyAdjustmentTicketReviewRunResult reviewAppliedTickets(String tenantId,
                                                                        String batchId,
