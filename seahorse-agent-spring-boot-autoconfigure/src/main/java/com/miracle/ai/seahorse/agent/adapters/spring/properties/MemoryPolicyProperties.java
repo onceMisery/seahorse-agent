@@ -22,7 +22,10 @@ import com.miracle.ai.seahorse.agent.kernel.policy.MemoryRoutingPolicy;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 记忆策略配置（前缀 {@code seahorse-agent.memory-policy}）。
@@ -64,6 +67,18 @@ public class MemoryPolicyProperties {
         if (notEmpty(routing.getEpisodicKeywordsLatin())) {
             builder.episodicKeywordsLatin(routing.getEpisodicKeywordsLatin());
         }
+        if (notBlank(routing.getRoutingMode())) {
+            builder.routingMode(parseRoutingMode(routing.getRoutingMode()));
+        }
+        if (routing.getRouterTimeout() != null) {
+            builder.routerTimeout(routing.getRouterTimeout());
+        }
+        if (notBlank(routing.getRouterPrompt())) {
+            builder.routerPrompt(routing.getRouterPrompt());
+        }
+        if (routing.getMinConfidence() != null) {
+            builder.minConfidence(routing.getMinConfidence());
+        }
         return builder.build();
     }
 
@@ -98,6 +113,17 @@ public class MemoryPolicyProperties {
         return value != null && !value.isBlank();
     }
 
+    private static MemoryRoutingPolicy.RoutingMode parseRoutingMode(String raw) {
+        String normalized = raw.trim().replace('-', '_').toUpperCase(Locale.ROOT);
+        try {
+            return MemoryRoutingPolicy.RoutingMode.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "seahorse-agent.memory-policy.routing.routing-mode 取值非法：" + raw
+                            + "，可选值：" + Arrays.toString(MemoryRoutingPolicy.RoutingMode.values()), ex);
+        }
+    }
+
     /**
      * 记忆路由词表；中文词表按原文匹配，拉丁词表按小写文本匹配。
      */
@@ -108,6 +134,54 @@ public class MemoryPolicyProperties {
         private List<String> businessKeywordsLatin;
         private List<String> episodicKeywords;
         private List<String> episodicKeywordsLatin;
+
+        /**
+         * 路由方式：{@code keyword}（默认，行为与引入语义路由前一致）或
+         * {@code llm-with-keyword-fallback}。语义路由会让每轮对话多一次模型调用，
+         * 因此默认不开。
+         */
+        private String routingMode;
+
+        /** 语义路由的分类等待上限，默认 5s；超时即回退到关键词路由。 */
+        private Duration routerTimeout;
+
+        /** 分类提示词；必须包含 {@code {question}} 占位符。 */
+        private String routerPrompt;
+
+        /** 分类结果的最低置信度，默认 0.6；低于它视为歧义并放宽召回。 */
+        private Double minConfidence;
+
+        public String getRoutingMode() {
+            return routingMode;
+        }
+
+        public void setRoutingMode(String routingMode) {
+            this.routingMode = routingMode;
+        }
+
+        public Duration getRouterTimeout() {
+            return routerTimeout;
+        }
+
+        public void setRouterTimeout(Duration routerTimeout) {
+            this.routerTimeout = routerTimeout;
+        }
+
+        public String getRouterPrompt() {
+            return routerPrompt;
+        }
+
+        public void setRouterPrompt(String routerPrompt) {
+            this.routerPrompt = routerPrompt;
+        }
+
+        public Double getMinConfidence() {
+            return minConfidence;
+        }
+
+        public void setMinConfidence(Double minConfidence) {
+            this.minConfidence = minConfidence;
+        }
 
         public List<String> getCorrectionKeywords() {
             return correctionKeywords;

@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.miracle.ai.seahorse.agent.adapters.spring.properties.MemoryProperties;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.DefaultMemoryRetrievalPipeline;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.DefaultMemoryRouter;
+import com.miracle.ai.seahorse.agent.kernel.application.memory.LlmMemoryRouter;
 import com.miracle.ai.seahorse.agent.kernel.policy.MemoryRoutingPolicy;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.MemoryEngineOptions;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.retrieval.ClasspathMemoryRecallGoldenCaseRepository;
@@ -48,6 +49,7 @@ import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRecallGoldenCas
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRecallRerankerPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRetrievalPipelinePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRouterPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryTraceRecorder;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryVectorPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.ProfileMemoryPort;
@@ -100,11 +102,25 @@ import java.util.concurrent.Executor;
 @EnableConfigurationProperties(MemoryProperties.class)
 public class SeahorseAgentMemoryRecallAutoConfiguration {
 
+    /**
+     * 记忆路由器：默认关键词路由，配置切成 {@code llm-with-keyword-fallback} 且模型端口可用时
+     * 才换成语义路由。
+     *
+     * <p>模型端口不可用时静默退回关键词路由，而不是让上下文启动失败——路由是检索的入口，
+     * 一个可选的增强不该成为整条记忆链路的单点。
+     */
     @Bean
     @ConditionalOnMissingBean(MemoryRouterPort.class)
-    public DefaultMemoryRouter seahorseDefaultMemoryRouter(
-            ObjectProvider<MemoryRoutingPolicy> memoryRoutingPolicy) {
-        return new DefaultMemoryRouter(memoryRoutingPolicy.getIfAvailable(MemoryRoutingPolicy::defaults));
+    public MemoryRouterPort seahorseMemoryRouter(
+            ObjectProvider<MemoryRoutingPolicy> memoryRoutingPolicy,
+            ObjectProvider<StreamingChatModelPort> modelPort) {
+        MemoryRoutingPolicy policy = memoryRoutingPolicy.getIfAvailable(MemoryRoutingPolicy::defaults);
+        StreamingChatModelPort model = modelPort.getIfAvailable();
+        if (policy.routingMode() == MemoryRoutingPolicy.RoutingMode.LLM_WITH_KEYWORD_FALLBACK
+                && model != null) {
+            return new LlmMemoryRouter(model, policy);
+        }
+        return new DefaultMemoryRouter(policy);
     }
 
     @Bean
