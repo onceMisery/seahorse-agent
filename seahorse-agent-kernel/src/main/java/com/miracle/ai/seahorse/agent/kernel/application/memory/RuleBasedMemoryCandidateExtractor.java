@@ -35,6 +35,10 @@ import java.util.regex.Matcher;
  */
 public class RuleBasedMemoryCandidateExtractor implements MemoryInferencePort {
 
+    /** 进质量快照的模式标识：让"这条记忆是规则抽的还是模型抽的"可回溯。 */
+    public static final String INFERENCE_MODE = "rule";
+
+
     private final MemoryExtractionPolicy policy;
 
     public RuleBasedMemoryCandidateExtractor() {
@@ -43,6 +47,11 @@ public class RuleBasedMemoryCandidateExtractor implements MemoryInferencePort {
 
     public RuleBasedMemoryCandidateExtractor(MemoryExtractionPolicy policy) {
         this.policy = Objects.requireNonNull(policy, "policy must not be null");
+    }
+
+    @Override
+    public String inferenceMode() {
+        return INFERENCE_MODE;
     }
 
     @Override

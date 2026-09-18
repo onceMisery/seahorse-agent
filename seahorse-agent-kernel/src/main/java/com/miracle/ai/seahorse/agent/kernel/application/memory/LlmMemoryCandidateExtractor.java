@@ -62,6 +62,14 @@ import java.util.concurrent.TimeUnit;
  */
 public class LlmMemoryCandidateExtractor implements MemoryInferencePort {
 
+    /**
+     * 进质量快照的模式标识。写的是"这条链路是什么"而不是"这次走了哪条分支"：
+     * 回退是瞬时事件，把它记进模式会让同一个端口在不同轮次给出不同答案，
+     * 那样的字段没法用来做趋势比较。
+     */
+    public static final String INFERENCE_MODE = "llm-with-rule-fallback";
+
+
     private static final Logger LOG = LoggerFactory.getLogger(LlmMemoryCandidateExtractor.class);
 
     private static final double EXTRACTION_TEMPERATURE = 0.0D;
@@ -82,6 +90,11 @@ public class LlmMemoryCandidateExtractor implements MemoryInferencePort {
         this.modelPort = Objects.requireNonNull(modelPort, "modelPort must not be null");
         this.policy = Objects.requireNonNullElseGet(policy, MemoryExtractionPolicy::defaults);
         this.fallback = fallback != null ? fallback : new RuleBasedMemoryCandidateExtractor(this.policy);
+    }
+
+    @Override
+    public String inferenceMode() {
+        return INFERENCE_MODE;
     }
 
     @Override

@@ -41,7 +41,31 @@ public interface MemoryInferencePort {
                                List<MemoryRecord> shortTermMemories,
                                List<MemoryRecord> semanticMemories);
 
+    /**
+     * 本次治理实际使用的抽取模式，进质量快照以便回溯"这条记忆是哪条链路抽出来的"。
+     *
+     * <p>做成默认方法而不是抽象方法：这是一个观测性标识，既有实现类不必为它改动。
+     * 返回值描述的是"这条链路是什么"，不是"这次调用实际走了哪条分支"——
+     * LLM 链路内部回退到规则是一次性的瞬时事件，把它记进模式会让同一个端口
+     * 在不同轮次给出不同答案，那样的字段没法用来做趋势比较。
+     */
+    default String inferenceMode() {
+        return "unknown";
+    }
+
     static MemoryInferencePort noop() {
-        return (userId, shortTerm, semantic) -> List.of();
+        return new MemoryInferencePort() {
+            @Override
+            public List<InferredMemory> infer(String userId,
+                                              List<MemoryRecord> shortTermMemories,
+                                              List<MemoryRecord> semanticMemories) {
+                return List.of();
+            }
+
+            @Override
+            public String inferenceMode() {
+                return "noop";
+            }
+        };
     }
 }

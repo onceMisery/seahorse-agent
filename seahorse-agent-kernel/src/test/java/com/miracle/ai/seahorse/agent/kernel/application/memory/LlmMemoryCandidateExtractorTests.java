@@ -33,6 +33,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LlmMemoryCandidateExtractorTests {
@@ -162,6 +163,22 @@ class LlmMemoryCandidateExtractorTests {
         assertEquals(1, candidates.size());
         assertEquals("使用 PostgreSQL", candidates.get(0).content());
         assertFalse(candidates.get(0).content().equals("好"));
+    }
+
+    @Test
+    void shouldDeclareItsOwnInferenceModeEvenWhenFallingBack() {
+        // 模式描述的是"这条链路是什么"，不是"这次调用实际走了哪条分支"。
+        // 否则同一个端口在不同轮次会给出不同答案，进快照后没法做趋势比较。
+        // 刻意断言字面量而非常量：这是快照里的线值，下游按字符串解析。
+        assertEquals("llm-with-rule-fallback",
+                new LlmMemoryCandidateExtractor(model("NONE"), policy()).inferenceMode());
+        assertEquals("llm-with-rule-fallback",
+                new LlmMemoryCandidateExtractor(model(""), policy()).inferenceMode());
+        assertEquals("rule", new RuleBasedMemoryCandidateExtractor(
+                MemoryExtractionPolicy.defaults()).inferenceMode());
+        assertNotEquals("rule",
+                new LlmMemoryCandidateExtractor(model("FACT|a|0.9"), policy()).inferenceMode(),
+                "两种模式必须可区分，否则快照里的 inference.mode 没有信息量");
     }
 
     private static MemoryExtractionPolicy policy() {

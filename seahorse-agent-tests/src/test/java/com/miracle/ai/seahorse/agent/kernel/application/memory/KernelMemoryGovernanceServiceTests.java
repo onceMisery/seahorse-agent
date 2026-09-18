@@ -17,8 +17,10 @@
 
 package com.miracle.ai.seahorse.agent.kernel.application.memory;
 
+import com.miracle.ai.seahorse.agent.kernel.domain.memory.InferredMemory;
 import com.miracle.ai.seahorse.agent.kernel.domain.memory.MemoryQualityReport;
 import com.miracle.ai.seahorse.agent.ports.inbound.memory.MemoryGovernanceRunResult;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryInferencePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryConflictLogRepositoryPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryConflictRecord;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.LongTermMemoryPort;
@@ -205,7 +207,94 @@ class KernelMemoryGovernanceServiceTests {
         assertThat(maintenance.deletedIds).isEmpty();
     }
 
+    @Test
+    void shouldCarryInferenceConfidenceIntoQualitySnapshot() {
+        RecordingShortTermMemoryPort shortTerm = new RecordingShortTermMemoryPort();
+        RecordingMemoryPort longTerm = new RecordingMemoryPort();
+        RecordingMemoryPort semantic = new RecordingMemoryPort();
+        RecordingMemoryEnginePort memoryEngine = new RecordingMemoryEnginePort();
+        RecordingQualitySnapshotRepository qualitySnapshots = new RecordingQualitySnapshotRepository();
+        shortTerm.records.add(new MemoryRecord("m1", "short_term", "FACT", "uses PostgreSQL",
+                Map.of("userId", "user-1"), Instant.now()));
+
+        StubInferencePort inference = new StubInferencePort("llm-extraction", List.of(
+                new InferredMemory("long_term", "", "FACT", "uses PostgreSQL", 0.90D, List.of("m1"), ""),
+                new InferredMemory("long_term", "", "FACT", "likes dark mode", 0.80D, List.of("m1"), ""),
+                // 低于 0.7 阈值，入库前被丢弃——这正是快照要能回答的"抽到了但没要"
+                new InferredMemory("long_term", "", "FACT", "maybe a student", 0.50D, List.of("m1"), "")));
+
+        KernelMemoryGovernanceService service = new KernelMemoryGovernanceService(
+                new MemoryGovernanceServicePorts(shortTerm, longTerm, semantic, memoryEngine,
+                        inference, ShortTermMemoryMaintenancePort.noop(),
+                        qualitySnapshots, new RecordingConflictLogRepository()),
+                0.6D, true);
+
+        service.runGovernance("user-1", "manual", true);
+
+        Map<String, Object> snapshot = qualitySnapshots.snapshots.get(0).snapshot();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> inferenceBlock = (Map<String, Object>) snapshot.get("inference");
+        assertThat(inferenceBlock)
+                .containsEntry("enabled", true)
+                .containsEntry("mode", "llm-extraction")
+                .containsEntry("candidateCount", 3)
+                .containsEntry("acceptedCount", 2)
+                .containsEntry("lowConfidenceRejectedCount", 1)
+                .containsEntry("failedCount", 0)
+                .containsEntry("averageConfidence", 0.733D)
+                .containsEntry("minConfidence", 0.5D)
+                .containsEntry("maxConfidence", 0.9D);
+    }
+
+    @Test
+    void shouldMarkInferenceDisabledWhenNotEnabled() {
+        RecordingShortTermMemoryPort shortTerm = new RecordingShortTermMemoryPort();
+        RecordingMemoryPort longTerm = new RecordingMemoryPort();
+        RecordingMemoryPort semantic = new RecordingMemoryPort();
+        RecordingMemoryEnginePort memoryEngine = new RecordingMemoryEnginePort();
+        RecordingQualitySnapshotRepository qualitySnapshots = new RecordingQualitySnapshotRepository();
+
+        KernelMemoryGovernanceService service = new KernelMemoryGovernanceService(
+                new MemoryGovernanceServicePorts(shortTerm, longTerm, semantic, memoryEngine,
+                        new StubInferencePort("llm-extraction", List.of()), ShortTermMemoryMaintenancePort.noop(),
+                        qualitySnapshots, new RecordingConflictLogRepository()),
+                0.6D);
+
+        service.runGovernance("user-1", "manual", true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> inferenceBlock = (Map<String, Object>) qualitySnapshots.snapshots
+                .get(0).snapshot().get("inference");
+        assertThat(inferenceBlock)
+                .containsEntry("enabled", false)
+                .containsEntry("mode", "disabled")
+                .containsEntry("candidateCount", 0);
+    }
+
     private static class RecordingShortTermMemoryPort extends RecordingMemoryPort implements ShortTermMemoryPort {
+    }
+
+    private static final class StubInferencePort implements MemoryInferencePort {
+
+        private final String mode;
+        private final List<InferredMemory> candidates;
+
+        private StubInferencePort(String mode, List<InferredMemory> candidates) {
+            this.mode = mode;
+            this.candidates = candidates;
+        }
+
+        @Override
+        public List<InferredMemory> infer(String userId,
+                                          List<MemoryRecord> shortTermMemories,
+                                          List<MemoryRecord> semanticMemories) {
+            return candidates;
+        }
+
+        @Override
+        public String inferenceMode() {
+            return mode;
+        }
     }
 
     private static class RecordingShortTermMaintenancePort implements ShortTermMemoryMaintenancePort {

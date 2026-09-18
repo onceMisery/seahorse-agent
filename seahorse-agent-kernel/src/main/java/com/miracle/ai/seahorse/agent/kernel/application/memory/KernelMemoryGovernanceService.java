@@ -19,6 +19,7 @@ package com.miracle.ai.seahorse.agent.kernel.application.memory;
 
 import com.miracle.ai.seahorse.agent.kernel.domain.agent.output.CredentialTextRedactor;
 import com.miracle.ai.seahorse.agent.kernel.domain.memory.InferredMemory;
+import com.miracle.ai.seahorse.agent.kernel.domain.memory.MemoryInferenceStats;
 import com.miracle.ai.seahorse.agent.kernel.domain.memory.MemoryQualityReport;
 import com.miracle.ai.seahorse.agent.ports.inbound.memory.MemoryGovernanceInboundPort;
 import com.miracle.ai.seahorse.agent.ports.inbound.memory.MemoryGovernanceRunResult;
@@ -101,9 +102,9 @@ public class KernelMemoryGovernanceService implements MemoryGovernanceInboundPor
         }
 
         // 推理：从短期记忆中推理新的长期/语义记忆
-        int inferred = 0;
+        MemoryInferenceStats inferenceStats = MemoryInferenceStats.disabled();
         if (inferenceEnabled) {
-            inferred = runInference(safeUserId, shortTermRecords, errors);
+            inferenceStats = runInference(safeUserId, shortTermRecords, errors);
         }
 
         recordConflicts(safeUserId, shortTermRecords, errors);
@@ -112,21 +113,31 @@ public class KernelMemoryGovernanceService implements MemoryGovernanceInboundPor
             try {
                 MemoryQualityReport report = ports.memoryEnginePort().assessMemoryQuality(safeUserId);
                 ports.qualitySnapshotRepositoryPort().save(new MemoryQualitySnapshot(
-                        "", safeUserId, qualitySnapshot(report), Instant.now()));
+                        "", safeUserId, qualitySnapshot(report, inferenceStats), Instant.now()));
             } catch (RuntimeException ex) {
                 errors.add("quality:" + failureMessage(ex));
             }
         }
         return new MemoryGovernanceRunResult(safeUserId, Objects.requireNonNullElse(reason, "manual"),
-                promoted, semanticUpserted, inferred, false, assessQuality, errors, Instant.now());
+                promoted, semanticUpserted, inferenceStats.acceptedCount(), false, assessQuality,
+                errors, Instant.now());
     }
 
-    private int runInference(String userId, List<MemoryRecord> shortTermRecords, List<String> errors) {
-        int inferred = 0;
+    /**
+     * 跑一轮抽取并回收观测统计。
+     *
+     * <p>返回统计而不是只返回入库条数：置信度此前只用做阈值判断、判断完就丢，
+     * 于是换一种抽取方式到底变好还是变坏没有任何可回溯的依据。
+     */
+    private MemoryInferenceStats runInference(String userId,
+                                              List<MemoryRecord> shortTermRecords,
+                                              List<String> errors) {
+        int accepted = 0;
+        int failed = 0;
+        List<InferredMemory> candidates = List.of();
         try {
             List<MemoryRecord> semanticRecords = ports.semanticMemoryPort().listByUser(userId, 100);
-            List<InferredMemory> candidates = ports.memoryInferencePort().infer(
-                    userId, shortTermRecords, semanticRecords);
+            candidates = ports.memoryInferencePort().infer(userId, shortTermRecords, semanticRecords);
             for (InferredMemory candidate : candidates) {
                 if (candidate.confidence() < INFERENCE_CONFIDENCE_THRESHOLD) {
                     continue;
@@ -138,18 +149,20 @@ public class KernelMemoryGovernanceService implements MemoryGovernanceInboundPor
                     } else {
                         ports.longTermMemoryPort().save(record);
                     }
-                    inferred++;
+                    accepted++;
                 } catch (RuntimeException ex) {
+                    failed++;
                     errors.add("inference:" + candidate.content() + ":" + failureMessage(ex));
                 }
             }
-            if (inferred > 0) {
-                LOG.info("跨会话推理完成: userId={}, inferred={}", userId, inferred);
+            if (accepted > 0) {
+                LOG.info("跨会话推理完成: userId={}, inferred={}", userId, accepted);
             }
         } catch (RuntimeException ex) {
             errors.add("inference:" + failureMessage(ex));
         }
-        return inferred;
+        return MemoryInferenceStats.of(ports.memoryInferencePort().inferenceMode(),
+                candidates, accepted, failed);
     }
 
     private void recordConflicts(String userId, List<MemoryRecord> records, List<String> errors) {
@@ -191,7 +204,8 @@ public class KernelMemoryGovernanceService implements MemoryGovernanceInboundPor
         }
     }
 
-    private Map<String, Object> qualitySnapshot(MemoryQualityReport report) {
+    private Map<String, Object> qualitySnapshot(MemoryQualityReport report,
+                                                MemoryInferenceStats inferenceStats) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("governancePolicyVersion", GOVERNANCE_POLICY_VERSION);
         snapshot.put("userId", Objects.requireNonNullElse(report.getUserId(), ""));
@@ -207,8 +221,36 @@ public class KernelMemoryGovernanceService implements MemoryGovernanceInboundPor
         List<Map<String, Object>> cleanupSuggestions = cleanupSuggestions(report);
         snapshot.put("cleanupSuggestionCount", cleanupSuggestions.size());
         snapshot.put("cleanupSuggestions", cleanupSuggestions);
+        snapshot.put("inference", inferenceSnapshot(inferenceStats));
         snapshot.put("createdBy", "KernelMemoryGovernanceService");
         return snapshot;
+    }
+
+    /**
+     * 抽取侧的观测块。
+     *
+     * <p>全部放在一个子 map 里而不是摊平成 {@code inferenceMode} 之类的顶层键：
+     * 快照是按 key 读取的自由结构，摊平会和既有的 {@code *Count} 键混在一起，
+     * 分不清哪个计数属于抽取。
+     */
+    private Map<String, Object> inferenceSnapshot(MemoryInferenceStats stats) {
+        MemoryInferenceStats safe = Objects.requireNonNullElseGet(stats, MemoryInferenceStats::disabled);
+        Map<String, Object> inference = new LinkedHashMap<>();
+        inference.put("enabled", safe.enabled());
+        inference.put("mode", safe.mode());
+        inference.put("candidateCount", safe.candidateCount());
+        inference.put("acceptedCount", safe.acceptedCount());
+        inference.put("lowConfidenceRejectedCount", safe.lowConfidenceRejectedCount());
+        inference.put("failedCount", safe.failedCount());
+        inference.put("averageConfidence", round(safe.averageConfidence()));
+        inference.put("minConfidence", round(safe.minConfidence()));
+        inference.put("maxConfidence", round(safe.maxConfidence()));
+        return inference;
+    }
+
+    /** 置信度保留三位小数：快照要能横向比较，全精度浮点只会放大噪声。 */
+    private static double round(double value) {
+        return Math.round(value * 1000D) / 1000D;
     }
 
     private List<Map<String, Object>> cleanupSuggestions(MemoryQualityReport report) {
