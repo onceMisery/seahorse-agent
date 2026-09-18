@@ -174,6 +174,7 @@ public class DefaultMemoryRetrievalPipeline implements MemoryRetrievalPipelinePo
                 .longTermMemories(longTerm)
                 .semanticMemories(semantic)
                 .promptMessages(Collections.emptyList())
+                .routeAmbiguous(routePlan.ambiguous())
                 .build();
     }
 

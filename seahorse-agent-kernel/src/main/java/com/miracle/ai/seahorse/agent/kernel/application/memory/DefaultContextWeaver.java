@@ -43,6 +43,11 @@ public class DefaultContextWeaver implements ContextWeaverPort {
     private static final String MEMORY_CONFLICT_NOTE =
             "注意：Correction Ledger 和 Profile KV 是用户画像强事实源；业务知识库事实优先于普通历史记忆。";
     private static final int MAX_MEMORY_ITEM_LENGTH = 220;
+    private static final String ROUTE_CLARIFICATION_ZONE = "[Route Clarification]";
+    private static final String ROUTE_CLARIFICATION_TEXT =
+            "本次未能判断出用户这句话在问什么，已放宽范围召回了全部记忆，其中可能包含无关内容。"
+                    + "若这些记忆不足以确定用户意图，先简要说明你的理解并请用户确认，再作答；"
+                    + "若足以确定，则直接作答，不要因为看到这条提示就追问。";
     private static final String CONTEXT_PACK_TITLE = "ContextPack context:";
     private static final String CONTEXT_PACK_NOTE =
             "Use only these ContextPack items as authorized runtime context; keep citations and ACL decisions traceable.";
@@ -71,19 +76,30 @@ public class DefaultContextWeaver implements ContextWeaverPort {
 
     @Override
     public String weave(MemoryContext context, ContextBudget budget) {
-        if (!hasMemory(context)) {
+        // 路由没把握时即使一条记忆都没召回也要开口——这时候恰恰最需要确认意图，
+        // 而旧的 hasMemory 短路会让它彻底沉默。
+        boolean routeAmbiguous = context != null && context.isRouteAmbiguous();
+        boolean hasMemory = hasMemory(context);
+        if (!hasMemory && !routeAmbiguous) {
             return "";
         }
         ContextBudget safeBudget = Objects.requireNonNullElseGet(budget, ContextBudget::defaults);
         BudgetedBuilder builder = new BudgetedBuilder(safeBudget.maxItems(), safeBudget.maxChars());
-        builder.appendHeader(MEMORY_CONTEXT_TITLE);
-        appendZone(builder, "[Correction Ledger]", context.getCorrectionMemories());
-        appendZone(builder, "[Profile KV]", context.getProfileMemories());
-        appendZone(builder, "[Short Window]", context.getShortTermMemories());
-        appendZone(builder, "[Business Documents]", context.getBusinessDocumentMemories());
-        appendZone(builder, "[Semantic Memory]", context.getSemanticMemories());
-        appendZone(builder, "[Long-Term Episodic]", context.getLongTermMemories());
-        builder.appendFooter(MEMORY_CONFLICT_NOTE);
+        if (hasMemory) {
+            builder.appendHeader(MEMORY_CONTEXT_TITLE);
+            appendZone(builder, "[Correction Ledger]", context.getCorrectionMemories());
+            appendZone(builder, "[Profile KV]", context.getProfileMemories());
+            appendZone(builder, "[Short Window]", context.getShortTermMemories());
+            appendZone(builder, "[Business Documents]", context.getBusinessDocumentMemories());
+            appendZone(builder, "[Semantic Memory]", context.getSemanticMemories());
+            appendZone(builder, "[Long-Term Episodic]", context.getLongTermMemories());
+            if (routeAmbiguous) {
+                builder.appendItem(ROUTE_CLARIFICATION_ZONE, ROUTE_CLARIFICATION_TEXT);
+            }
+            builder.appendFooter(MEMORY_CONFLICT_NOTE);
+        } else if (routeAmbiguous) {
+            builder.appendItem(ROUTE_CLARIFICATION_ZONE, ROUTE_CLARIFICATION_TEXT);
+        }
         String prompt = builder.build();
         recordTrace(context, safeBudget, builder, prompt);
         return prompt;

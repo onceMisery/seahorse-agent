@@ -192,6 +192,7 @@ final class KernelChatAgentLoopSupport {
                     .longTermMemories(loaded.getLongTermMemories())
                     .semanticMemories(loaded.getSemanticMemories())
                     .promptMessages(loaded.getPromptMessages())
+                    .routeAmbiguous(loaded.isRouteAmbiguous())
                     .build();
         } catch (Exception ex) {
             LOG.warn("Agent memory activation failed, fallback to scoped empty memory: userId={}",

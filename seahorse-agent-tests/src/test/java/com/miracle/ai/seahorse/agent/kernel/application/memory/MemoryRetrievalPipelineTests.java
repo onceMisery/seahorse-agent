@@ -28,6 +28,10 @@ import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryBusinessDocumen
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryLifecyclePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRecord;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRetrievalPipelinePort;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRoutePlan;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRouteRequest;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRouterPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryTrack;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryVectorPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.ProfileFact;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.ProfileFactUpdate;
@@ -274,6 +278,63 @@ class MemoryRetrievalPipelineTests {
                     command.generationId(),
                     "ACTIVE",
                     Instant.EPOCH));
+        }
+    }
+
+    @Test
+    void shouldCarryRouteAmbiguityIntoTheLoadedContext() {
+        MemoryRetrievalPipelinePort pipeline = pipelineWithRouter(
+                new AmbiguousRouter(MemoryRoutePlan.of(MemoryTrack.PROFILE).markAmbiguous()));
+
+        MemoryContext context = pipeline.load(MemoryLoadRequest.builder()
+                .userId("user-1")
+                .conversationId("conv-1")
+                .currentQuestion("那个阈值是多少")
+                .build());
+
+        assertThat(context.isRouteAmbiguous()).isTrue();
+    }
+
+    @Test
+    void shouldStayConfidentWhenRouterIsConfident() {
+        MemoryRetrievalPipelinePort pipeline = pipelineWithRouter(new DefaultMemoryRouter());
+
+        MemoryContext context = pipeline.load(MemoryLoadRequest.builder()
+                .userId("user-1")
+                .conversationId("conv-1")
+                .currentQuestion("报销额度是多少")
+                .build());
+
+        assertThat(context.isRouteAmbiguous()).isFalse();
+    }
+
+    private static MemoryRetrievalPipelinePort pipelineWithRouter(MemoryRouterPort router) {
+        return new DefaultMemoryRetrievalPipeline(
+                new EmptyShortTermMemoryPort(),
+                new EmptyLongTermMemoryPort(),
+                new EmptySemanticMemoryPort(),
+                new ObjectMapper(),
+                MemoryEngineOptions.defaults(),
+                new RecordingProfileMemoryPort(),
+                CorrectionLedgerPort.noop(),
+                router,
+                MemoryVectorPort.noop(),
+                MemoryBusinessDocumentRetrieverPort.noop(),
+                MemoryLifecyclePort.noop());
+    }
+
+    /** 只关心\"这次判定有没有把握\"，轨迹集合交给调用方指定。 */
+    private static final class AmbiguousRouter implements MemoryRouterPort {
+
+        private final MemoryRoutePlan plan;
+
+        private AmbiguousRouter(MemoryRoutePlan plan) {
+            this.plan = plan;
+        }
+
+        @Override
+        public MemoryRoutePlan route(MemoryRouteRequest request) {
+            return plan;
         }
     }
 

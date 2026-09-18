@@ -65,6 +65,16 @@ final class ContextPackRuntimeAssembler {
     private static final double DEFAULT_CONFIDENCE = 1.0D;
     private static final double DEFAULT_MEMORY_SCORE = 0.6D;
     private static final double DEFAULT_RAG_SCORE = 0.5D;
+    private static final String CLARIFICATION_SOURCE_ID = "route-clarification";
+    private static final String CITATION_CLARIFICATION = "route_clarification";
+    /**
+     * 路由没判断出意图时的澄清提示。措辞刻意是\"先确认再作答\"而不是\"请用户补充信息\"——
+     * 后者会让模型在记忆其实够用时也去追问，把一次能答完的对话变成两轮。
+     */
+    private static final String ROUTE_CLARIFICATION_TEXT =
+            "本次未能判断出用户这句话在问什么，已放宽范围召回了全部记忆，其中可能包含无关内容。"
+                    + "若这些记忆不足以确定用户意图，先简要说明你的理解并请用户确认，再作答；"
+                    + "若足以确定，则直接作答，不要因为看到这条提示就追问。";
 
     private final Optional<ContextPackBuilderInboundPort> contextPackBuilder;
     private final ConversationAttachmentContextAssembler attachmentContextAssembler;
@@ -227,6 +237,35 @@ final class ContextPackRuntimeAssembler {
         sequence = addMemoryList(candidates, memoryContext.getBusinessDocumentMemories(), userId, tenantId, sequence);
         sequence = addMemoryList(candidates, memoryContext.getLongTermMemories(), userId, tenantId, sequence);
         addMemoryList(candidates, memoryContext.getSemanticMemories(), userId, tenantId, sequence);
+        addRouteClarification(candidates, memoryContext, userId, tenantId);
+    }
+
+    /**
+     * 路由没把握时把\"我没判断出来\"一并送进上下文，让模型有机会先确认再作答。
+     *
+     * <p>用 {@code SYSTEM_STATE} 而非 {@code MEMORY}：这不是一条记忆，混进记忆列表
+     * 会让引用与归因把它当成用户说过的话。
+     */
+    private void addRouteClarification(List<ContextBuildItemCandidate> candidates,
+                                       MemoryContext memoryContext,
+                                       String userId,
+                                       String tenantId) {
+        if (!memoryContext.isRouteAmbiguous()) {
+            return;
+        }
+        candidates.add(new ContextBuildItemCandidate(
+                ContextItemSourceType.SYSTEM_STATE,
+                CLARIFICATION_SOURCE_ID,
+                ROUTE_CLARIFICATION_TEXT,
+                null,
+                USER_INPUT_SCORE,
+                DEFAULT_CONFIDENCE,
+                ContextSensitivity.INTERNAL,
+                new ResourceRef(ContextResourceType.USER_INPUT, CLARIFICATION_SOURCE_ID, tenantId, userId,
+                        EMPTY_JSON_OBJECT),
+                json(Map.of(CITATION_SOURCE_FIELD, CITATION_CLARIFICATION)),
+                estimateTokens(ROUTE_CLARIFICATION_TEXT),
+                null));
     }
 
     private int addMemoryList(List<ContextBuildItemCandidate> candidates,

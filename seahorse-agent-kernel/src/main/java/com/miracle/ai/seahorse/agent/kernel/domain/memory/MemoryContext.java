@@ -41,4 +41,15 @@ public class MemoryContext {
     List<MemoryItem> longTermMemories;
     List<MemoryItem> semanticMemories;
     List<ChatMessage> promptMessages;
+
+    /**
+     * 路由是否没能判断出这句话在问什么。
+     *
+     * <p>为真意味着本次召回是\"放宽\"的结果——所有轨迹都被激活，而不是按需挑选。
+     * 召回到的记忆因此可能是散的，对话层应当据此先确认意图再作答，而不是拿着
+     * 一堆未必相关的记忆硬答。
+     *
+     * <p>默认 false：关键词路由从不置位，只有语义路由在置信度不足时才置位。
+     */
+    boolean routeAmbiguous;
 }

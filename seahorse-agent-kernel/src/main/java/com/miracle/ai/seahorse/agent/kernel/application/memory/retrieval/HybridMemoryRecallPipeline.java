@@ -402,6 +402,7 @@ public class HybridMemoryRecallPipeline implements MemoryRetrievalPipelinePort {
                 .longTermMemories(longTerm)
                 .semanticMemories(semantic)
                 .promptMessages(Collections.emptyList())
+                .routeAmbiguous(routePlan.ambiguous())
                 .build();
         return new LoadOutcome(context, channelAttribution);
     }
