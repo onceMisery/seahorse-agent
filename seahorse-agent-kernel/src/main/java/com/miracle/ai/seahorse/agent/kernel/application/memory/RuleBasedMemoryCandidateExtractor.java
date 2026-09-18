@@ -76,7 +76,7 @@ public class RuleBasedMemoryCandidateExtractor implements MemoryInferencePort {
             if (value.length() < policy.minValueLength()) continue;
             candidates.add(new InferredMemory(
                     "semantic",
-                    "profile:" + normalizeKey(value),
+                    "profile:" + normalizeSemanticKey(value),
                     "PROFILE",
                     "用户" + matcher.group(0).trim(),
                     policy.profileConfidence(),
@@ -101,7 +101,11 @@ public class RuleBasedMemoryCandidateExtractor implements MemoryInferencePort {
         }
     }
 
-    private boolean isUserMessage(MemoryRecord record) {
+    /**
+     * 只从用户消息里抽取。做成静态是为了让 {@link LlmMemoryCandidateExtractor} 复用同一判定——
+     * 两边对"哪些记录算用户发言"的理解必须一致，否则同一批数据会抽出不同的候选。
+     */
+    static boolean isUserMessage(MemoryRecord record) {
         Object role = record.metadata().get("role");
         if (role != null) {
             return "user".equalsIgnoreCase(role.toString());
@@ -110,7 +114,8 @@ public class RuleBasedMemoryCandidateExtractor implements MemoryInferencePort {
         return "CONVERSATION".equalsIgnoreCase(record.type());
     }
 
-    private String normalizeKey(String value) {
+    /** 语义键归一化；同样供 LLM 抽取器复用，保证两种模式产出同一种键。 */
+    static String normalizeSemanticKey(String value) {
         return value.toLowerCase()
                 .replaceAll("[^a-z0-9\\u4e00-\\u9fa5]", "_")
                 .replaceAll("_+", "_")

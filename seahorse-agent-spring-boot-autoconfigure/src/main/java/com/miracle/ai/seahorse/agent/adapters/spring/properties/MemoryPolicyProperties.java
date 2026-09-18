@@ -102,6 +102,21 @@ public class MemoryPolicyProperties {
         if (extraction.getMinValueLength() != null) {
             builder.minValueLength(extraction.getMinValueLength());
         }
+        if (notBlank(extraction.getExtractionMode())) {
+            builder.extractionMode(parseExtractionMode(extraction.getExtractionMode()));
+        }
+        if (extraction.getExtractionTimeout() != null) {
+            builder.extractionTimeout(extraction.getExtractionTimeout());
+        }
+        if (notBlank(extraction.getExtractionPrompt())) {
+            builder.extractionPrompt(extraction.getExtractionPrompt());
+        }
+        if (extraction.getMaxCandidates() != null) {
+            builder.maxCandidates(extraction.getMaxCandidates());
+        }
+        if (extraction.getLlmFallbackConfidence() != null) {
+            builder.llmFallbackConfidence(extraction.getLlmFallbackConfidence());
+        }
         return builder.build();
     }
 
@@ -121,6 +136,17 @@ public class MemoryPolicyProperties {
             throw new IllegalArgumentException(
                     "seahorse-agent.memory-policy.routing.routing-mode 取值非法：" + raw
                             + "，可选值：" + Arrays.toString(MemoryRoutingPolicy.RoutingMode.values()), ex);
+        }
+    }
+
+    private static MemoryExtractionPolicy.ExtractionMode parseExtractionMode(String raw) {
+        String normalized = raw.trim().replace('-', '_').toUpperCase(Locale.ROOT);
+        try {
+            return MemoryExtractionPolicy.ExtractionMode.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "seahorse-agent.memory-policy.extraction.extraction-mode 取值非法：" + raw
+                            + "，可选值：" + Arrays.toString(MemoryExtractionPolicy.ExtractionMode.values()), ex);
         }
     }
 
@@ -242,6 +268,65 @@ public class MemoryPolicyProperties {
         private Double profileConfidence;
         private Double preferenceConfidence;
         private Integer minValueLength;
+
+        /**
+         * 抽取方式：{@code rule}（默认，行为与引入语义抽取前一致）或
+         * {@code llm-with-rule-fallback}。语义抽取会在记忆治理时多一次模型调用，
+         * 且抽取结果直接进入长期记忆，因此默认不开。
+         */
+        private String extractionMode;
+
+        /** 语义抽取的等待上限，默认 15s；超时即回退到规则抽取。 */
+        private Duration extractionTimeout;
+
+        /** 语义抽取提示词；必须包含 {@code {utterances}} 与 {@code {maxCandidates}} 占位符。 */
+        private String extractionPrompt;
+
+        /** 单次抽取最多接受多少条候选，默认 5。 */
+        private Integer maxCandidates;
+
+        /** 模型未给出置信度时采用的值，默认 0.7。 */
+        private Double llmFallbackConfidence;
+
+        public String getExtractionMode() {
+            return extractionMode;
+        }
+
+        public void setExtractionMode(String extractionMode) {
+            this.extractionMode = extractionMode;
+        }
+
+        public Duration getExtractionTimeout() {
+            return extractionTimeout;
+        }
+
+        public void setExtractionTimeout(Duration extractionTimeout) {
+            this.extractionTimeout = extractionTimeout;
+        }
+
+        public String getExtractionPrompt() {
+            return extractionPrompt;
+        }
+
+        public void setExtractionPrompt(String extractionPrompt) {
+            this.extractionPrompt = extractionPrompt;
+        }
+
+        public Integer getMaxCandidates() {
+            return maxCandidates;
+        }
+
+        public void setMaxCandidates(Integer maxCandidates) {
+            this.maxCandidates = maxCandidates;
+        }
+
+        public Double getLlmFallbackConfidence() {
+            return llmFallbackConfidence;
+        }
+
+        public void setLlmFallbackConfidence(Double llmFallbackConfidence) {
+            this.llmFallbackConfidence = llmFallbackConfidence;
+        }
 
         public String getProfilePattern() {
             return profilePattern;

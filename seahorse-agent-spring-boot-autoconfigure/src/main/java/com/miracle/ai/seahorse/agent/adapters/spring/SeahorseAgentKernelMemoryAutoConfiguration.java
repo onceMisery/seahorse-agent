@@ -37,6 +37,7 @@ import com.miracle.ai.seahorse.agent.kernel.application.memory.MemoryEngineOptio
 import com.miracle.ai.seahorse.agent.kernel.application.memory.MemoryGovernanceServicePorts;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.MemoryManagementServicePorts;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.MemoryOutboxRelayService;
+import com.miracle.ai.seahorse.agent.kernel.application.memory.LlmMemoryCandidateExtractor;
 import com.miracle.ai.seahorse.agent.kernel.application.memory.RuleBasedMemoryCandidateExtractor;
 import com.miracle.ai.seahorse.agent.adapters.spring.properties.MemoryPolicyProperties;
 import com.miracle.ai.seahorse.agent.kernel.policy.MemoryExtractionPolicy;
@@ -132,6 +133,7 @@ import com.miracle.ai.seahorse.agent.ports.outbound.model.EmbeddingModelPort;
 import com.miracle.ai.seahorse.agent.adapters.spring.properties.MemoryCaptureRuleProperties;
 import com.miracle.ai.seahorse.agent.adapters.spring.properties.MemoryProperties;
 import com.miracle.ai.seahorse.agent.ports.outbound.model.RerankModelPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorSearchPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -146,6 +148,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -166,6 +171,8 @@ import java.util.concurrent.Executor;
 @EnableConfigurationProperties({MemoryProperties.class, MemoryCaptureRuleProperties.class,
         MemoryPolicyProperties.class})
 public class SeahorseAgentKernelMemoryAutoConfiguration {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SeahorseAgentKernelMemoryAutoConfiguration.class);
 
     private static final String MEMORY_REFINER_ENABLED_PROPERTY = "seahorse.agent.memory.refiner.enabled";
     private static final String LEGACY_MEMORY_REFINER_ENABLED_PROPERTY = "seahorse-agent.memory.refiner.enabled";
@@ -399,12 +406,29 @@ public class SeahorseAgentKernelMemoryAutoConfiguration {
         return memoryPolicyProperties.toExtractionPolicy();
     }
 
+    /**
+     * 记忆推理端口：按 {@code extraction-mode} 在规则抽取与语义抽取之间选择。
+     *
+     * <p>{@code llm-with-rule-fallback} 模式下如果拿不到模型端口，退回规则抽取并打 WARN——
+     * 这种"配了语义抽取却实际在跑正则"的情况必须能被看出来，否则线上会以为语义抽取在生效。
+     */
     @Bean
     @ConditionalOnMissingBean(MemoryInferencePort.class)
-    public MemoryInferencePort seahorseRuleBasedMemoryCandidateExtractor(
-            ObjectProvider<MemoryExtractionPolicy> memoryExtractionPolicy) {
-        return new RuleBasedMemoryCandidateExtractor(
-                memoryExtractionPolicy.getIfAvailable(MemoryExtractionPolicy::defaults));
+    public MemoryInferencePort seahorseMemoryInferencePort(
+            ObjectProvider<MemoryExtractionPolicy> memoryExtractionPolicy,
+            ObjectProvider<StreamingChatModelPort> modelPort) {
+        MemoryExtractionPolicy policy =
+                memoryExtractionPolicy.getIfAvailable(MemoryExtractionPolicy::defaults);
+        if (policy.extractionMode() == MemoryExtractionPolicy.ExtractionMode.LLM_WITH_RULE_FALLBACK) {
+            StreamingChatModelPort port = modelPort.getIfAvailable();
+            if (port != null) {
+                return new LlmMemoryCandidateExtractor(port, policy);
+            }
+            LOG.warn("memory extraction-mode is {} but no StreamingChatModelPort is available; "
+                            + "falling back to rule extraction",
+                    MemoryExtractionPolicy.ExtractionMode.LLM_WITH_RULE_FALLBACK);
+        }
+        return new RuleBasedMemoryCandidateExtractor(policy);
     }
 
     @Bean
