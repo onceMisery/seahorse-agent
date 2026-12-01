@@ -44,11 +44,25 @@ import java.util.concurrent.atomic.AtomicLong;
 public class LocalCacheAdapter implements KeyValueCachePort, RateLimiterPort, PubSubPort,
         DistributedLockPort, IdGeneratorPort {
 
+    private static final int DEFAULT_MAX_CACHE_ENTRIES = 10_000;
+
+    private final int maxCacheEntries;
     private final ConcurrentHashMap<String, CacheEntry> cache = new ConcurrentHashMap<>();
     private final Set<String> locks = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, List<PubSubMessageHandler>> subscribers = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> sequences = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, RateLimitEntry> rateLimits = new ConcurrentHashMap<>();
+
+    public LocalCacheAdapter() {
+        this(DEFAULT_MAX_CACHE_ENTRIES);
+    }
+
+    public LocalCacheAdapter(int maxCacheEntries) {
+        if (maxCacheEntries <= 0) {
+            throw new IllegalArgumentException("maxCacheEntries must be positive");
+        }
+        this.maxCacheEntries = maxCacheEntries;
+    }
 
     @Override
     public Optional<String> get(String key) {
@@ -65,7 +79,17 @@ public class LocalCacheAdapter implements KeyValueCachePort, RateLimiterPort, Pu
 
     @Override
     public void set(String key, String value, Duration ttl) {
-        cache.put(requireText(key, "key"), new CacheEntry(Objects.requireNonNullElse(value, ""), expireAt(ttl)));
+        String safeKey = requireText(key, "key");
+        if (!cache.containsKey(safeKey) && cache.size() >= maxCacheEntries) {
+            cache.entrySet().removeIf(entry -> entry.getValue().expired());
+            if (cache.size() >= maxCacheEntries) {
+                var it = cache.keySet().iterator();
+                if (it.hasNext()) {
+                    cache.remove(it.next());
+                }
+            }
+        }
+        cache.put(safeKey, new CacheEntry(Objects.requireNonNullElse(value, ""), expireAt(ttl)));
     }
 
     @Override

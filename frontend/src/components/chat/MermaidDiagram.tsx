@@ -26,6 +26,14 @@ async function loadMermaid(): Promise<typeof MermaidAPI> {
   return mermaidAPI;
 }
 
+function sanitizeSvg(rawSvg: string): string {
+  return rawSvg
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+    .replace(/<foreignObject[\s\S]*?>[\s\S]*?<\/foreignObject>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "");
+}
+
 export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const [svg, setSvg] = React.useState("");
   const [error, setError] = React.useState("");
@@ -44,7 +52,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
       try {
         const result = await mermaid.render(`mermaid-${diagramId}`, code);
         if (!cancelled) {
-          setSvg(result.svg);
+          setSvg(sanitizeSvg(result.svg));
         }
       } catch (err) {
         if (!cancelled) {
