@@ -43,6 +43,7 @@ public class QuotaEnforcementService {
     private final KnowledgeDocumentRepositoryPort documentRepository;
     private final AgentRunRepositoryPort agentRunRepository;
     private final CostUsageRepositoryPort costUsageRepository;
+    private final boolean failClosedOnUnavailable;
 
     /**
      * Full constructor with all dependencies including cost usage tracking.
@@ -56,13 +57,22 @@ public class QuotaEnforcementService {
                                     KnowledgeDocumentRepositoryPort documentRepository,
                                     AgentRunRepositoryPort agentRunRepository,
                                     CostUsageRepositoryPort costUsageRepository) {
+        this(subscriptionRepository, documentRepository, agentRunRepository, costUsageRepository, false);
+    }
+
+    public QuotaEnforcementService(SubscriptionRepositoryPort subscriptionRepository,
+                                    KnowledgeDocumentRepositoryPort documentRepository,
+                                    AgentRunRepositoryPort agentRunRepository,
+                                    CostUsageRepositoryPort costUsageRepository,
+                                    boolean failClosedOnUnavailable) {
         this.subscriptionRepository = Objects.requireNonNull(subscriptionRepository,
                 "subscriptionRepository must not be null");
         this.documentRepository = Objects.requireNonNull(documentRepository,
                 "documentRepository must not be null");
         this.agentRunRepository = Objects.requireNonNull(agentRunRepository,
                 "agentRunRepository must not be null");
-        this.costUsageRepository = costUsageRepository; // nullable — token quota disabled when null
+        this.costUsageRepository = costUsageRepository;
+        this.failClosedOnUnavailable = failClosedOnUnavailable;
     }
 
     /**
@@ -122,7 +132,11 @@ public class QuotaEnforcementService {
      */
     public void checkTokenQuota(String tenantId) {
         if (costUsageRepository == null) {
-            return; // Cost usage tracking not configured — skip enforcement
+            if (failClosedOnUnavailable) {
+                throw new QuotaExceededException("QUOTA_CHECK_UNAVAILABLE",
+                        "Token quota cannot be verified because cost usage tracking is not configured.");
+            }
+            return;
         }
 
         Subscription subscription = loadActiveSubscription(tenantId);
@@ -144,7 +158,11 @@ public class QuotaEnforcementService {
             CostUsageQuery query = new CostUsageQuery(tenantId, null, null, from, to);
             aggregate = costUsageRepository.aggregate(query);
         } catch (Exception ex) {
-            // Fail-open: if usage lookup fails, don't block the operation
+            if (failClosedOnUnavailable) {
+                throw new QuotaExceededException("QUOTA_CHECK_UNAVAILABLE",
+                        "Token quota check failed: " + ex.getMessage());
+            }
+            // 兼容模式：usage 查询失败时不阻断操作
             return;
         }
 

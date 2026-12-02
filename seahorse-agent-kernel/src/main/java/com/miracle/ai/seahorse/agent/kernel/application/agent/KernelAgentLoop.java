@@ -92,6 +92,8 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
     private static final String TRUNCATED_MESSAGE =
             "Task step limit reached. Narrow the question or check tool configuration.";
     private static final String WAITING_APPROVAL_MESSAGE = "Waiting for tool approval.";
+    private static final String FINAL_TURN_NUDGE =
+            "上一轮已要求直接给出最终答案。请立即基于已有工具观察返回结果，不要再调用任何工具。";
     private static final String TRACE_TYPE_AGENT_STEP = "AGENT_STEP";
     private static final String TRACE_TYPE_AGENT_MODEL = "AGENT_MODEL";
     private static final String MODEL_STEP_ID_PREFIX = "model-turn-";
@@ -137,6 +139,7 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
     private final AgentLoopStreamEvents streamEvents;
     private final AgentLoopModelTurns modelTurns;
     private final AgentLoopToolExecutor toolExecutor;
+    private final AgentLoopRepetitionGuard repetitionGuard;
     // 任务规划（P3-1）：策略关闭时完全不参与循环，行为与引入前一致。
     private final AgentLoopPlanner planner;
     // 波次内并行模型轮次（P3-3）：策略关闭时退化为单步串行，行为与引入前一致。
@@ -162,6 +165,8 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
                 deps.modelContextWindow(), this.options.contextEnvelope(), deps.contextCalibrationCache());
         this.toolExecutor = new AgentLoopToolExecutor(options, toolGateway, traceRecorder, runStepRecorder,
                 modelTurns);
+        this.repetitionGuard = new AgentLoopRepetitionGuard(
+                options.repeatedToolCallThreshold(), OBJECT_MAPPER);
         this.planner = new AgentLoopPlanner(options.taskPlanning(), traceRecorder, runStepRecorder,
                 null, modelPort);
         this.parallelTurns = new AgentLoopParallelTurns(options.maxParallelSteps());
@@ -257,6 +262,7 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
 
         List<AgentStep> steps = new ArrayList<>();
         Set<String> exhaustedToolIds = new HashSet<>(resumed.exhaustedToolIds());
+        Map<String, Integer> repeatedToolCallCounts = new LinkedHashMap<>();
         boolean hasToolObservations = false;
         int maxSteps = Math.min(request.maxSteps(), options.maxSteps());
         List<PlanWave> waves = TaskPlanScheduler.schedule(plan);
@@ -307,6 +313,8 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
                         stepScope,
                         streamEvents.asToolEvents(callback));
                 markExhaustedTools(turn.toolCalls(), observations, exhaustedToolIds);
+                repetitionGuard.inspect(request, turn.toolCalls(), messages, exhaustedToolIds,
+                        repeatedToolCallCounts);
                 hasToolObservations = hasToolObservations || !observations.isEmpty();
                 if (requiresApproval(observations)) {
                     streamEvents.emitToolThinking(callback, turn, observations);
@@ -397,10 +405,18 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
                     request, messages, runControl, Set.of(), traceRunScope, stepScope, true);
             runRecorder.recordModelTurn(request, messages, turn, Set.of(), null);
             if (!turn.toolCalls().isEmpty()) {
-                streamEvents.emitStepFinished(callback, request, stepId, stepNo, stepStartedAt, AgentStepStatus.FAILED,
-                        null, "Final answer turn attempted to call tools.");
-                traceRecorder.finishNode(stepScope);
-                return null;
+                // 第一次不服从 finalTurn 约定时给一次明确纠正机会，而不是直接截断。
+                messages.add(ChatMessage.user(FINAL_TURN_NUDGE));
+                ModelTurn retried = requestModelTurnTraced(
+                        request, messages, runControl, Set.of(), traceRunScope, stepScope, true);
+                runRecorder.recordModelTurn(request, messages, retried, Set.of(), null);
+                if (!retried.toolCalls().isEmpty()) {
+                    streamEvents.emitStepFinished(callback, request, stepId, stepNo, stepStartedAt,
+                            AgentStepStatus.FAILED, null, "Final answer turn attempted to call tools twice.");
+                    traceRecorder.finishNode(stepScope);
+                    return null;
+                }
+                turn = retried;
             }
             String finalContent = markdownNormalizer.normalizeFinalMarkdown(
                     applyOutputGovernance(request, turn.content()));
@@ -640,23 +656,35 @@ public class KernelAgentLoop implements ReActExecutorPort, AgentFinalModelTurnPo
                 finalTurn ? "requestFinalModelTurn" : "requestModelTurn",
                 stepScope == null ? null : stepScope.nodeId(),
                 1));
-        try {
-            ModelTurn turn = finalTurn
-                    ? modelTurns.requestFinalModelTurn(request, messages, runControl)
-                    : modelTurns.requestModelTurn(request, messages, runControl, exhaustedToolIds);
-            ModelContextEnvelopeTelemetry.record(traceRecorder, modelScope, turn.contextEvidence());
-            traceRecorder.finishNode(
-                    modelScope, null, ModelContextEnvelopeTelemetry.toJson(turn.contextEvidence()));
-            return turn;
-        } catch (RuntimeException ex) {
-            ModelContextEnvelopeEvidence evidence = ModelContextEnvelopeTelemetry.from(ex);
-            ModelContextEnvelopeTelemetry.record(traceRecorder, modelScope, evidence);
-            traceRecorder.finishNode(modelScope, ex, ModelContextEnvelopeTelemetry.toJson(evidence));
-            if (finalTurn && !(ex instanceof FinalModelTurnException)) {
-                throw new FinalModelTurnException(ex, ModelContextEnvelopeTelemetry.toJson(evidence));
+        RuntimeException lastFailure = null;
+        int attempts = Math.max(0, options.maxModelTurnRetries()) + 1;
+        for (int attempt = 1; attempt <= attempts; attempt++) {
+            try {
+                ModelTurn turn = finalTurn
+                        ? modelTurns.requestFinalModelTurn(request, messages, runControl)
+                        : modelTurns.requestModelTurn(request, messages, runControl, exhaustedToolIds);
+                ModelContextEnvelopeTelemetry.record(traceRecorder, modelScope, turn.contextEvidence());
+                traceRecorder.finishNode(
+                        modelScope, null, ModelContextEnvelopeTelemetry.toJson(turn.contextEvidence()));
+                return turn;
+            } catch (RuntimeException ex) {
+                lastFailure = ex;
+                if (attempt < attempts && ModelFailureSanitizer.isRetryableModelFailure(ex)) {
+                    LOG.warn("Retrying model turn after transient failure (attempt {}/{}): {}",
+                            attempt, attempts, ModelFailureSanitizer.safeMessage(ex));
+                    continue;
+                }
+                break;
             }
-            throw ex;
         }
+        RuntimeException ex = lastFailure;
+        ModelContextEnvelopeEvidence evidence = ModelContextEnvelopeTelemetry.from(ex);
+        ModelContextEnvelopeTelemetry.record(traceRecorder, modelScope, evidence);
+        traceRecorder.finishNode(modelScope, ex, ModelContextEnvelopeTelemetry.toJson(evidence));
+        if (finalTurn && !(ex instanceof FinalModelTurnException)) {
+            throw new FinalModelTurnException(ex, ModelContextEnvelopeTelemetry.toJson(evidence));
+        }
+        throw ex;
     }
 
 }

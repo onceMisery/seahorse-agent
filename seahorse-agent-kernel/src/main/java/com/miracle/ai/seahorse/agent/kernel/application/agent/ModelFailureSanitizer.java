@@ -49,6 +49,36 @@ public final class ModelFailureSanitizer {
         return false;
     }
 
+    /**
+     * 上游限流或服务端瞬时错误才值得重试；超时、协议错误和上下文超限不重试。
+     * 判定只看异常链上的状态码/文本，不把用户输入或模型输出当作信号。
+     */
+    public static boolean isRetryableModelFailure(Throwable failure) {
+        if (failure == null || isModelTurnTimeout(failure) || findEnvelopeFailure(failure) != null) {
+            return false;
+        }
+        Throwable current = failure;
+        for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            String message = current.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("429")
+                        || lower.contains("500")
+                        || lower.contains("502")
+                        || lower.contains("503")
+                        || lower.contains("504")
+                        || lower.contains("too many requests")
+                        || lower.contains("rate limit")
+                        || lower.contains("service unavailable")
+                        || lower.contains("bad gateway")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     private static ModelContextEnvelopeException findEnvelopeFailure(Throwable failure) {
         Throwable current = failure;
         for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {

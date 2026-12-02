@@ -238,6 +238,10 @@ final class AgentLoopModelTurns {
         AtomicReference<List<AgentToolCall>> collectedCalls = new AtomicReference<>();
         AtomicBoolean collectorInvoked = new AtomicBoolean(false);
         List<ToolDescriptor> safeTools = tools == null ? List.of() : tools;
+        if (!safeTools.isEmpty() && !modelPort.supportsToolCalls()) {
+            throw new AgentLoopException(
+                    "Model adapter does not support tool calls; refusing to silently drop tool invocations");
+        }
         ChatRequest outboundRequest;
         ModelContextEnvelopeEvidence evidence = null;
         if (contextEnvelopeMode == ModelContextEnvelopeOptions.Mode.DISABLED) {

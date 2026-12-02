@@ -1006,6 +1006,7 @@ public class SeahorseAgentKernelRegistryAutoConfiguration {
                     .runtimeProfilePolicyRepositoryPort(sandboxRuntimeProfilePolicyRepositoryPort)
                     .runRepository(agentRunRepositoryPort.getIfAvailable())
                     .currentUserPort(currentUserPort.getIfAvailable())
+                    .authRequired(true)
                     .auditLedger(auditLedgerService.getIfAvailable())
                     .clock(clockProvider.getIfAvailable(Clock::systemUTC))
                     .remoteRuntimePort(sandboxRemoteRuntimePort.getIfAvailable())

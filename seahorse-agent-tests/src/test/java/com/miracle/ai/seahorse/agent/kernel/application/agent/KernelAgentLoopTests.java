@@ -54,6 +54,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -121,12 +122,13 @@ class KernelAgentLoopTests {
     }
 
     @Test
-    void truncatesWhenModelKeepsRequestingTools() {
+    void suppressesRepeatedToolCallsAndRecoversInFinalTurn() {
         AgentToolCall weather = AgentToolCall.of("call-1", "weather", Map.of());
         ScriptedModel model = new ScriptedModel(List.of(
                 Turn.toolCalls("step1", List.of(weather)),
                 Turn.toolCalls("step2", List.of(weather)),
-                Turn.toolCalls("step3", List.of(weather))));
+                Turn.toolCalls("step3", List.of(weather)),
+                Turn.finalAnswer("基于已有观察给出结论")));
         InMemoryToolRegistry registry = new InMemoryToolRegistry();
         registry.register(WEATHER_DESCRIPTOR, (callId, toolId, arguments) -> ToolInvocationResult.ok("ok"));
         KernelAgentLoop loop = newLoop(model, registry,
@@ -134,9 +136,81 @@ class KernelAgentLoopTests {
 
         AgentLoopResult result = loop.execute(requestWithAllowedTools(2, "weather"));
 
-        assertTrue(result.truncated());
-        assertTrue(result.finalAnswer().contains("Task step limit reached"));
-        assertEquals(2, result.steps().size());
+        assertFalse(result.truncated());
+        assertEquals("基于已有观察给出结论", result.finalAnswer());
+        assertTrue(model.requests.stream()
+                .anyMatch(request -> request.getMessages().stream()
+                        .anyMatch(message -> message.getContent() != null
+                        && message.getContent().contains("重复检测到相同的工具调用"))));
+    }
+
+    @Test
+    void finalToolCallGetsOneExplicitNudgeBeforeAnswering() {
+        AgentToolCall weather = AgentToolCall.of("call-1", "weather", Map.of("city", "Shanghai"));
+        ScriptedModel model = new ScriptedModel(List.of(
+                Turn.toolCalls("先查天气", List.of(weather)),
+                Turn.toolCalls("仍然想查", List.of(weather)),
+                Turn.finalAnswer("基于已有观察回答")));
+        InMemoryToolRegistry registry = new InMemoryToolRegistry();
+        registry.register(WEATHER_DESCRIPTOR,
+                (callId, toolId, arguments) -> ToolInvocationResult.ok("{\"temp\":21}"));
+        KernelAgentLoop loop = newLoop(model, registry,
+                KernelAgentLoopOptions.builder().maxSteps(1).build());
+
+        AgentLoopResult result = loop.execute(requestWithAllowedTools(1, "weather"));
+
+        assertFalse(result.truncated());
+        assertEquals("基于已有观察回答", result.finalAnswer());
+        assertTrue(model.requests.stream()
+                .anyMatch(request -> request.getMessages().stream()
+                        .anyMatch(message -> message.getContent() != null
+                        && message.getContent().contains("上一轮已要求直接给出最终答案"))));
+    }
+
+    @Test
+    void retriesTransientUpstreamFailure() {
+        AtomicInteger calls = new AtomicInteger();
+        StreamingChatModelPort flaky = new StreamingChatModelPort() {
+            @Override
+            public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback) {
+                return streamChatWithTools(request, callback, ToolCallCollector.noop());
+            }
+
+            @Override
+            public StreamCancellationHandle streamChatWithTools(
+                    ChatRequest request,
+                    StreamCallback callback,
+                    ToolCallCollector toolCallCollector) {
+                if (calls.incrementAndGet() == 1) {
+                    callback.onError(new RuntimeException("HTTP 429 Too Many Requests"));
+                    return () -> { };
+                }
+                callback.onContent("重试成功");
+                toolCallCollector.onToolCalls(List.of());
+                callback.onComplete();
+                return () -> { };
+            }
+        };
+        KernelAgentLoop loop = newLoop(flaky, ToolRegistryPort.empty(), KernelAgentLoopOptions.defaults());
+
+        AgentLoopResult result = loop.execute(defaultRequest());
+
+        assertEquals("重试成功", result.finalAnswer());
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void noopModelWithToolsFailsFastInsteadOfSilentlyDroppingTools() {
+        InMemoryToolRegistry registry = new InMemoryToolRegistry();
+        registry.register(WEATHER_DESCRIPTOR,
+                (callId, toolId, arguments) -> ToolInvocationResult.ok("ok"));
+        KernelAgentLoop loop = newLoop(StreamingChatModelPort.noop(), registry,
+                KernelAgentLoopOptions.defaults());
+
+        AgentLoopException ex = assertThrows(AgentLoopException.class,
+                () -> loop.execute(requestWithAllowedTools(6, "weather")));
+
+        assertTrue(hasMessageInChain(ex, "does not support tool calls"));
     }
 
     @Test

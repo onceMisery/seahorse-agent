@@ -47,9 +47,11 @@ import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryReviewFeedbackR
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryReviewPolicyPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRetrievalPipelinePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRouterPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRecord;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryVectorPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.ProfileMemoryPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.SemanticMemoryPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.memory.ShortTermMemoryMaintenancePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.memory.ShortTermMemoryPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,7 +83,11 @@ public class DefaultMemoryEnginePort implements MemoryEnginePort, MemoryIngestio
     private static final String TARGET_KIND_PROFILE_SLOT = "PROFILE_SLOT";
     private static final String TARGET_KEY_IDENTITY_OCCUPATION = "identity.occupation";
 
+    private static final double DEFAULT_DECAY_THRESHOLD = 0.3D;
+    private static final int DEFAULT_DECAY_SCAN_LIMIT = 200;
+
     private final MemoryLayerStoreRegistry stores;
+    private final ShortTermMemoryMaintenancePort shortTermMaintenancePort;
     private final ProfileMemoryPort profileMemoryPort;
     private final CorrectionLedgerPort correctionLedgerPort;
     private final MemoryRouterPort memoryRouterPort;
@@ -151,8 +157,11 @@ public class DefaultMemoryEnginePort implements MemoryEnginePort, MemoryIngestio
                                    MemoryAliasPort memoryAliasPort,
                                    MemoryReviewPolicyPort memoryReviewPolicyPort,
                                    MemoryReviewFeedbackRepositoryPort memoryReviewFeedbackRepositoryPort,
-                                   MemoryCaptureRules captureRules) {
+                                   MemoryCaptureRules captureRules,
+                                   ShortTermMemoryMaintenancePort shortTermMaintenancePort) {
         this.stores = new MemoryLayerStoreRegistry(shortTermPort, longTermPort, semanticPort);
+        this.shortTermMaintenancePort = Objects.requireNonNullElseGet(
+                shortTermMaintenancePort, ShortTermMemoryMaintenancePort::noop);
         this.profileMemoryPort = Objects.requireNonNull(profileMemoryPort, "profileMemoryPort must not be null");
         this.correctionLedgerPort = Objects.requireNonNull(correctionLedgerPort, "correctionLedgerPort must not be null");
         this.memoryRouterPort = Objects.requireNonNull(memoryRouterPort, "memoryRouterPort must not be null");
@@ -289,6 +298,7 @@ public class DefaultMemoryEnginePort implements MemoryEnginePort, MemoryIngestio
         private MemoryReviewFeedbackRepositoryPort memoryReviewFeedbackRepositoryPort =
                 MemoryReviewFeedbackRepositoryPort.empty();
         private MemoryCaptureRules captureRules = MemoryCaptureRules.defaults();
+        private ShortTermMemoryMaintenancePort shortTermMaintenancePort = ShortTermMemoryMaintenancePort.noop();
 
         private Builder(ShortTermMemoryPort shortTermPort,
                         LongTermMemoryPort longTermPort,
@@ -376,6 +386,12 @@ public class DefaultMemoryEnginePort implements MemoryEnginePort, MemoryIngestio
             return this;
         }
 
+        public Builder shortTermMaintenancePort(ShortTermMemoryMaintenancePort maintenancePort) {
+            this.shortTermMaintenancePort = Objects.requireNonNullElseGet(
+                    maintenancePort, ShortTermMemoryMaintenancePort::noop);
+            return this;
+        }
+
         public Builder memoryReviewPolicyPort(MemoryReviewPolicyPort memoryReviewPolicyPort) {
             this.memoryReviewPolicyPort = Objects.requireNonNullElseGet(memoryReviewPolicyPort,
                     MemoryReviewPolicyPort::defaults);
@@ -417,7 +433,8 @@ public class DefaultMemoryEnginePort implements MemoryEnginePort, MemoryIngestio
                     memoryAliasPort,
                     memoryReviewPolicyPort,
                     memoryReviewFeedbackRepositoryPort,
-                    captureRules);
+                    captureRules,
+                    shortTermMaintenancePort);
         }
     }
 
@@ -475,9 +492,21 @@ public class DefaultMemoryEnginePort implements MemoryEnginePort, MemoryIngestio
 
     @Override
     public void executeMemoryDecay() {
-        // 第一阶段不实现全量扫描衰减。
-        // 正确路径需要新增 ShortTermMemoryMaintenancePort.scanExpiredOrDecayed(limit)，
-        // 由 KernelMemoryGovernanceService 和 SeahorseMemoryGovernanceJob 负责。
+        List<MemoryRecord> candidates = shortTermMaintenancePort.scanExpiredOrDecayed(
+                java.time.Instant.now(), DEFAULT_DECAY_THRESHOLD, DEFAULT_DECAY_SCAN_LIMIT);
+        if (candidates == null || candidates.isEmpty()) {
+            return;
+        }
+        List<String> ids = candidates.stream()
+                .filter(Objects::nonNull)
+                .map(MemoryRecord::id)
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        int deleted = shortTermMaintenancePort.markDeleted(ids);
+        LOG.info("Memory decay completed: scanned={}, deleted={}", ids.size(), deleted);
     }
 
     @Override

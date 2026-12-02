@@ -85,12 +85,20 @@ public record ModelRoutingProperties(
         return Map.copyOf(normalized);
     }
 
+    public static final String DEFAULT_LOW_MODEL = "gpt-4o-mini";
+    public static final String DEFAULT_HIGH_MODEL = "gpt-4o";
+    public static final int DEFAULT_STANDARD_CONTEXT_TOKENS = 128_000;
+    public static final int DEFAULT_LARGE_CONTEXT_TOKENS = 200_000;
+    public static final double DEFAULT_LOW_COST_PER_1K = 0.00015d;
+    public static final double DEFAULT_HIGH_COST_PER_1K = 0.0025d;
+
     private static Map<String, Tier> defaultTiers() {
         return Map.of(
-                LOW, new Tier("gpt-4o-mini", 128_000, 0.00015d),
-                MEDIUM, new Tier("gpt-4o-mini", 128_000, 0.00015d),
-                HIGH, new Tier("gpt-4o", 128_000, 0.0025d),
-                LARGE_CONTEXT, new Tier("gpt-4o", 200_000, 0.0025d)
+                LOW, new Tier(DEFAULT_LOW_MODEL, DEFAULT_STANDARD_CONTEXT_TOKENS, DEFAULT_LOW_COST_PER_1K),
+                MEDIUM, new Tier(DEFAULT_LOW_MODEL, DEFAULT_STANDARD_CONTEXT_TOKENS, DEFAULT_LOW_COST_PER_1K),
+                HIGH, new Tier(DEFAULT_HIGH_MODEL, DEFAULT_STANDARD_CONTEXT_TOKENS, DEFAULT_HIGH_COST_PER_1K),
+                LARGE_CONTEXT, new Tier(DEFAULT_HIGH_MODEL, DEFAULT_LARGE_CONTEXT_TOKENS,
+                        DEFAULT_HIGH_COST_PER_1K)
         );
     }
 

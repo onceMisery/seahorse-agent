@@ -157,7 +157,8 @@ public class ContainerSandboxRuntimeAdapter implements SandboxRuntimePort {
                     safeRequest.requestedHosts(),
                     safeRequest.browserPrivateNetworkAllowedHosts());
             ContainerCommandResult commandResult = commandRunner.run(
-                    containerCommand(session, workspace, safeRequest.networkRequested(), safeRequest.requestedHosts(), executionImage));
+                    containerCommand(session, workspace, safeRequest.networkRequested(), safeRequest.requestedHosts(),
+                            safeRequest.browserPrivateNetworkAllowedHosts(), executionImage));
             Instant finishedAt = clock.instant();
             if (commandResult.timedOut()) {
                 SandboxExecution execution = new SandboxExecution(
@@ -425,6 +426,7 @@ public class ContainerSandboxRuntimeAdapter implements SandboxRuntimePort {
                                               Path workspace,
                                               boolean networkRequested,
                                               List<String> requestedHosts,
+                                              List<String> allowedHosts,
                                               String executionImage) {
         List<String> commandLine = new ArrayList<>();
         commandLine.add(properties.getEngine());
@@ -437,7 +439,7 @@ public class ContainerSandboxRuntimeAdapter implements SandboxRuntimePort {
         commandLine.add("--name");
         commandLine.add(workspaceManager.containerName(session.sessionId()));
         if (networkRequested) {
-            for (String host : dockerInternalHosts(requestedHosts)) {
+            for (String host : dockerInternalHosts(requestedHosts, allowedHosts)) {
                 commandLine.add("--add-host");
                 commandLine.add(host + ":host-gateway");
             }
@@ -487,7 +489,7 @@ public class ContainerSandboxRuntimeAdapter implements SandboxRuntimePort {
                 properties.getStderrLimitBytes());
     }
 
-    private List<String> dockerInternalHosts(List<String> requestedHosts) {
+    private List<String> dockerInternalHosts(List<String> requestedHosts, List<String> allowedHosts) {
         LinkedHashSet<String> hosts = new LinkedHashSet<>();
         hosts.add("host.docker.internal");
         for (String browserProxyHost : browserAutomationSupport.browserProxyHosts()) {
@@ -496,9 +498,18 @@ public class ContainerSandboxRuntimeAdapter implements SandboxRuntimePort {
             }
         }
         if (requestedHosts != null) {
+            // null 表示旧调用方未提供策略（保持兼容）；空列表表示策略明确拒绝全部。
+            List<String> policyHosts = allowedHosts == null ? requestedHosts : allowedHosts;
+            Set<String> allowed = policyHosts == null
+                    ? Set.of()
+                    : policyHosts.stream()
+                            .filter(Objects::nonNull)
+                            .map(host -> host.trim().toLowerCase(Locale.ROOT))
+                            .collect(java.util.stream.Collectors.toSet());
             for (String requestedHost : requestedHosts) {
                 String host = ContainerSandboxTextSupport.nullToEmpty(requestedHost).trim().toLowerCase(Locale.ROOT);
-                if (host.endsWith(".docker.internal")) {
+                // 只有策略显式允许的 *.docker.internal 主机才允许经 host-gateway 访问宿主机。
+                if (host.endsWith(".docker.internal") && allowed.contains(host)) {
                     hosts.add(host);
                 }
             }

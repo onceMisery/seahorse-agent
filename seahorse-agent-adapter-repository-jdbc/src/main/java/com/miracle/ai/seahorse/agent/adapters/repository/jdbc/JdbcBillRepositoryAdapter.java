@@ -60,6 +60,12 @@ public class JdbcBillRepositoryAdapter implements BillRepositoryPort {
             WHERE bill_no = ?
             """;
 
+    private static final String SQL_FIND_BY_ID = """
+            SELECT id, bill_no, tenant_id, bill_period, total_amount, status, generated_at, due_at
+            FROM sa_bill
+            WHERE id = ?
+            """;
+
     private static final String SQL_EXISTS_FOR_PERIOD = """
             SELECT COUNT(*) FROM sa_bill WHERE tenant_id = ? AND bill_period = ?
             """;
@@ -134,6 +140,20 @@ public class JdbcBillRepositoryAdapter implements BillRepositoryPort {
             return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
         } catch (Exception e) {
             log.warn("Failed to query bill by billNo={}: {}", billNo, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<Bill> findById(Long billId) {
+        if (billId == null) {
+            return Optional.empty();
+        }
+        try {
+            List<Bill> results = jdbcTemplate.query(SQL_FIND_BY_ID, new BillRowMapper(), billId);
+            return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
+        } catch (Exception e) {
+            log.warn("Failed to query bill by id={}: {}", billId, e.getMessage());
             return Optional.empty();
         }
     }

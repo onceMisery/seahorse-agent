@@ -35,6 +35,14 @@ public interface StreamingChatModelPort {
     }
 
     /**
+     * 适配器是否真正实现了 function-calling。默认按支持处理；noop / mock 适配器必须覆盖为 false，
+     * 避免 Agent 循环把“工具调用被静默丢弃”误认为“模型选择不调用工具”。
+     */
+    default boolean supportsToolCalls() {
+        return true;
+    }
+
+    /**
      * 执行流式对话。
      *
      * @param request  模型请求
@@ -60,6 +68,11 @@ public interface StreamingChatModelPort {
 
     static StreamingChatModelPort noop() {
         return new StreamingChatModelPort() {
+            @Override
+            public boolean supportsToolCalls() {
+                return false;
+            }
+
             @Override
             public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback) {
                 if (callback != null) {

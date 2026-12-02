@@ -27,6 +27,7 @@ import com.miracle.ai.seahorse.agent.ports.outbound.model.RerankModelPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.model.TokenCounterPort;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -62,5 +63,15 @@ public class SeahorseAgentKernelModelAutoConfiguration {
                 tokenCounterPort.getIfAvailable(TokenCounterPort::approximate),
                 modelHealthPort.getIfAvailable(ModelHealthPort::noop),
                 routingStatePort.getIfAvailable(ModelRoutingStatePort::firstAvailable));
+    }
+
+    /**
+     * 让所有流式模型 Bean 在初始化后套上路由装饰，而不是再注册一个同类型 @Primary Bean。
+     * 这样可以兼容测试/用户自定义的 StreamingChatModelPort，也不会形成自引用。
+     */
+    @Bean
+    public static BeanPostProcessor seahorseRoutingStreamingChatModelPortPostProcessor(
+            ObjectProvider<KernelModelRoutingService> routingServices) {
+        return new RoutingStreamingChatModelPortBeanPostProcessor(routingServices);
     }
 }

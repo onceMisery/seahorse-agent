@@ -21,6 +21,7 @@ import com.miracle.ai.seahorse.agent.kernel.domain.billing.Bill;
 import com.miracle.ai.seahorse.agent.kernel.domain.billing.BillLineItem;
 import com.miracle.ai.seahorse.agent.kernel.domain.billing.Subscription;
 import com.miracle.ai.seahorse.agent.kernel.domain.billing.SubscriptionPlan;
+import com.miracle.ai.seahorse.agent.kernel.tenant.TenantContext;
 import com.miracle.ai.seahorse.agent.ports.inbound.billing.BillingInboundPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.billing.BillRepositoryPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.billing.SubscriptionPlanRepositoryPort;
@@ -77,7 +78,11 @@ public class KernelBillingService implements BillingInboundPort {
         if (billId == null) {
             return List.of();
         }
-        return billRepository.findByBillId(billId);
+        String tenantId = TenantContext.get();
+        return billRepository.findById(billId)
+                .filter(bill -> Objects.equals(tenantId, bill.tenantId()))
+                .map(bill -> billRepository.findByBillId(billId))
+                .orElse(List.of());
     }
 
     @Override

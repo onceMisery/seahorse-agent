@@ -86,6 +86,9 @@ final class SeahorseAgentPropertyCondition implements Condition {
             value = environment.getProperty(legacyPropertyName(propertyName));
         }
         if (value == null) {
+            value = environment.getProperty(documentedSearchAlias(propertyName));
+        }
+        if (value == null) {
             return property.matchIfMissing();
         }
         if (havingValue == null || havingValue.isBlank()) {
@@ -101,6 +104,17 @@ final class SeahorseAgentPropertyCondition implements Condition {
             return trimmedName;
         }
         return trimmedPrefix + "." + trimmedName;
+    }
+
+    /**
+     * README 使用 {@code adapters.search.type}，代码读取 {@code adapters.keyword-search.type}。
+     * 这里兼容文档里的旧键，避免按文档配置后开关静默失效。
+     */
+    private static String documentedSearchAlias(String propertyName) {
+        if (propertyName == null) {
+            return null;
+        }
+        return propertyName.replace(".adapters.search.", ".adapters.keyword-search.");
     }
 
     private static String legacyPropertyName(String propertyName) {

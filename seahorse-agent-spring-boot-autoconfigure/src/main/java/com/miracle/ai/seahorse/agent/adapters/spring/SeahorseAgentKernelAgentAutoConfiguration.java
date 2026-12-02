@@ -185,6 +185,9 @@ public class SeahorseAgentKernelAgentAutoConfiguration {
     private static final String PROP_PARALLEL_STEPS = "seahorse-agent.chat.agent.parallel-steps";
     private static final String PROP_MAX_PARALLEL_STEPS = "seahorse-agent.chat.agent.max-parallel-steps";
     private static final String PROP_CHECKPOINT_RESUME = "seahorse-agent.chat.agent.checkpoint-resume";
+    private static final String PROP_MAX_MODEL_TURN_RETRIES = "seahorse-agent.chat.agent.max-model-turn-retries";
+    private static final String PROP_REPEATED_TOOL_CALL_THRESHOLD =
+            "seahorse-agent.chat.agent.repeated-tool-call-threshold";
     private static final String PROP_CONTEXT_ENVELOPE_PREFIX =
             "seahorse-agent.chat.agent.context-envelope";
     private static final String PROP_MCP_INCLUDE = "seahorse-agent.chat.agent.tools.mcp.include";
@@ -282,6 +285,9 @@ public class SeahorseAgentKernelAgentAutoConfiguration {
                 .parallelSteps(environment.getProperty(PROP_PARALLEL_STEPS, Boolean.class, Boolean.FALSE))
                 .maxParallelSteps(environment.getProperty(PROP_MAX_PARALLEL_STEPS, Integer.class, 2))
                 .checkpointResume(environment.getProperty(PROP_CHECKPOINT_RESUME, Boolean.class, Boolean.FALSE))
+                .maxModelTurnRetries(environment.getProperty(PROP_MAX_MODEL_TURN_RETRIES, Integer.class, 1))
+                .repeatedToolCallThreshold(
+                        environment.getProperty(PROP_REPEATED_TOOL_CALL_THRESHOLD, Integer.class, 2))
                 .contextEnvelope(new ModelContextEnvelopeOptions(
                         ModelContextEnvelopeOptions.Mode.parse(environment.getProperty(
                                 PROP_CONTEXT_ENVELOPE_PREFIX + ".mode", "ENFORCE")),

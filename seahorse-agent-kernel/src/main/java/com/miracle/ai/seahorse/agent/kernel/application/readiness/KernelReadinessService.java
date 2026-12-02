@@ -161,7 +161,7 @@ public class KernelReadinessService implements ReadinessInboundPort {
 
     private ReadinessCheck checkChatModel(Map<String, ComponentStatus> components) {
         ComponentStatus chat = components.get("chat-model");
-        if (chat != null && chat.available()) {
+        if (chat != null && chat.available() && !isNoop(chat.adapterType()) && !isMock(chat.adapterType())) {
             return ReadinessCheck.passed("model.chat", "聊天模型", Severity.ERROR,
                     "聊天模型可用: " + chat.adapterType());
         }
@@ -303,15 +303,27 @@ public class KernelReadinessService implements ReadinessInboundPort {
     }
 
     private boolean isDemo() {
-        return "DEMO".equalsIgnoreCase(productMode);
+        return "DEMO".equalsIgnoreCase(productMode)
+                || "CONSUMER_WEB".equalsIgnoreCase(productMode)
+                || "consumer-web".equalsIgnoreCase(productMode);
     }
 
     private boolean isRag() {
-        return "RAG".equalsIgnoreCase(productMode);
+        return "RAG".equalsIgnoreCase(productMode)
+                || "PROFESSIONAL_WEB".equalsIgnoreCase(productMode)
+                || "professional-web".equalsIgnoreCase(productMode);
     }
 
     private boolean isEnterprise() {
-        return "ENTERPRISE".equalsIgnoreCase(productMode);
+        return "ENTERPRISE".equalsIgnoreCase(productMode)
+                || "ENTERPRISE_PLATFORM".equalsIgnoreCase(productMode)
+                || "enterprise-platform".equalsIgnoreCase(productMode);
+    }
+
+    private static boolean isMock(String adapterType) {
+        return adapterType != null
+                && (adapterType.toLowerCase(java.util.Locale.ROOT).contains("mock")
+                || "mock".equalsIgnoreCase(adapterType));
     }
 
     private static boolean isNoop(String adapterType) {

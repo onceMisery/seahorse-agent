@@ -18,6 +18,7 @@
 package com.miracle.ai.seahorse.agent.adapters.spring;
 
 import com.miracle.ai.seahorse.agent.adapters.repository.jdbc.JdbcTenantSchemaUpgrade;
+import com.miracle.ai.seahorse.agent.adapters.repository.jdbc.TenantAwareDataSource;
 import com.miracle.ai.seahorse.agent.adapters.repository.jdbc.TenantConnectionPreparer;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
@@ -26,6 +27,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
 
 import javax.sql.DataSource;
 
@@ -57,5 +60,21 @@ public class SeahorseAgentTenantAutoConfiguration {
     @ConditionalOnMissingBean(TenantConnectionPreparer.class)
     public TenantConnectionPreparer seahorseTenantConnectionPreparer() {
         return new TenantConnectionPreparer();
+    }
+
+    /**
+     * 把租户 session 变量接入所有 JDBC 访问路径（JdbcTemplate / 裸 JDBC / MyBatis）。
+     * 默认只对 PostgreSQL 生效；强制开启可用于集成测试。
+     */
+    @Bean
+    @Primary
+    @ConditionalOnBean(DataSource.class)
+    @ConditionalOnMissingBean(TenantAwareDataSource.class)
+    public TenantAwareDataSource seahorseTenantAwareDataSource(DataSource dataSource,
+                                                               TenantConnectionPreparer preparer,
+                                                               Environment environment) {
+        boolean forceEnabled = environment.getProperty(
+                "seahorse-agent.tenant.rls.enabled", Boolean.class, Boolean.FALSE);
+        return new TenantAwareDataSource(dataSource, preparer, forceEnabled);
     }
 }

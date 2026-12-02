@@ -17,6 +17,9 @@
 
 package com.miracle.ai.seahorse.agent.kernel.application.agent.sandbox;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.miracle.ai.seahorse.agent.kernel.support.SnowflakeIds;
@@ -108,6 +111,7 @@ import static com.miracle.ai.seahorse.agent.kernel.application.agent.sandbox.San
 
 public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
 
+    private static final Logger LOG = LoggerFactory.getLogger(KernelSandboxRuntimeService.class);
     private static final String SESSION_ID_PREFIX = "sandbox_";
     private static final String EXECUTION_ID_PREFIX = "sandbox_exec_";
     private static final String ADMIN_ROLE = "admin";
@@ -131,6 +135,7 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
     private final SandboxBrowserProfileRepositoryPort browserProfileRepositoryPort;
     private final AgentRunRepositoryPort runRepository;
     private final CurrentUserPort currentUserPort;
+    private final boolean authRequired;
     private final KernelAuditLedgerService auditLedger;
     private final Clock clock;
     private final SandboxPathValidator pathValidator;
@@ -164,6 +169,7 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
                 new InMemorySandboxBrowserProfileRepository();
         private AgentRunRepositoryPort runRepository;
         private CurrentUserPort currentUserPort;
+        private boolean authRequired;
         private KernelAuditLedgerService auditLedger;
         private Clock clock;
         private SandboxRemoteRuntimePort remoteRuntimePort;
@@ -250,6 +256,14 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
             return this;
         }
 
+        /**
+         * 生产装配必须开启：鉴权/运行仓储缺失时拒绝访问沙箱会话，而不是静默放行。
+         */
+        public Builder authRequired(boolean authRequired) {
+            this.authRequired = authRequired;
+            return this;
+        }
+
         public Builder auditLedger(KernelAuditLedgerService auditLedger) {
             this.auditLedger = auditLedger;
             return this;
@@ -290,6 +304,7 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
                     browserProfileRepositoryPort,
                     runRepository,
                     currentUserPort,
+                    authRequired,
                     auditLedger,
                     clock,
                     remoteRuntimePort,
@@ -311,6 +326,7 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
                                        SandboxBrowserProfileRepositoryPort browserProfileRepositoryPort,
                                        AgentRunRepositoryPort runRepository,
                                        CurrentUserPort currentUserPort,
+                                       boolean authRequired,
                                        KernelAuditLedgerService auditLedger,
                                        Clock clock,
                                        SandboxRemoteRuntimePort remoteRuntimePort,
@@ -338,6 +354,7 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
                 "browserProfileRepositoryPort must not be null");
         this.runRepository = runRepository;
         this.currentUserPort = currentUserPort;
+        this.authRequired = authRequired;
         this.auditLedger = auditLedger;
         this.clock = Objects.requireNonNullElseGet(clock, Clock::systemUTC);
         this.pathValidator = new SandboxPathValidator();
@@ -616,6 +633,7 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
                     ? remoteRuntimePort.execute(remoteEndpoint.get(), runtimeRequest)
                     : runtimePort.execute(runtimeRequest);
         } catch (RuntimeException ex) {
+            LOG.error("Sandbox runtime execution failed for session={}: {}", session.sessionId(), ex.getMessage(), ex);
             return failedResult(session, SandboxPolicyReasonCode.RUNTIME_NODE_UNAVAILABLE);
         }
         List<SandboxArtifact> savedArtifacts = new ArrayList<>();
@@ -843,6 +861,9 @@ public class KernelSandboxRuntimeService implements SandboxRuntimeInboundPort {
 
     private SandboxSession requireReadableSession(SandboxSession session) {
         if (runRepository == null || currentUserPort == null) {
+            if (authRequired) {
+                throw new IllegalStateException(ACCESS_DENIED);
+            }
             return session;
         }
         CurrentUser currentUser = currentUserPort.requireCurrentUser();

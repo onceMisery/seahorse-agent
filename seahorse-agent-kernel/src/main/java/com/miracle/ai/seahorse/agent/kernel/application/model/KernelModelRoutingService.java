@@ -18,6 +18,7 @@
 package com.miracle.ai.seahorse.agent.kernel.application.model;
 
 import com.miracle.ai.seahorse.agent.kernel.domain.chat.ChatRequest;
+import com.miracle.ai.seahorse.agent.kernel.domain.chat.ChatTokenUsage;
 import com.miracle.ai.seahorse.agent.kernel.domain.chat.StreamCallback;
 import com.miracle.ai.seahorse.agent.kernel.domain.chat.StreamCancellationHandle;
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.RetrievedChunk;
@@ -104,11 +105,88 @@ public class KernelModelRoutingService {
     }
 
     public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback) {
-        String selectedModel = selectHealthyModel("", CAPABILITY_STREAMING_CHAT);
-        if (!selectedModel.isBlank()) {
-            modelHealthPort.recordSuccess(selectedModel);
+        String selectedModel = selectStreamingModel(request);
+        applySelectedModel(request, selectedModel);
+        StreamCallback tracked = selectedModel == null || selectedModel.isBlank()
+                ? callback
+                : trackingCallback(callback, selectedModel);
+        try {
+            return streamingChatModelPort.streamChat(request, tracked);
+        } catch (RuntimeException ex) {
+            recordFailure(selectedModel, ex);
+            throw ex;
         }
-        return streamingChatModelPort.streamChat(request, callback);
+    }
+
+    /**
+     * 供装饰型端口在调用底层适配器前选择模型。只做选择，不触发模型调用。
+     */
+    public String selectStreamingModel(ChatRequest request) {
+        String requestedModelId = request == null ? null : request.getModelId();
+        return selectHealthyModel(requestedModelId == null ? "" : requestedModelId,
+                CAPABILITY_STREAMING_CHAT);
+    }
+
+    public void recordSuccess(String modelId) {
+        if (modelId != null && !modelId.isBlank()) {
+            modelHealthPort.recordSuccess(modelId);
+        }
+    }
+
+    public void recordFailure(String modelId, Throwable failure) {
+        if (modelId != null && !modelId.isBlank()) {
+            modelHealthPort.recordFailure(modelId, failure);
+        }
+    }
+
+    private static void applySelectedModel(ChatRequest request, String selectedModel) {
+        if (request != null && selectedModel != null && !selectedModel.isBlank()) {
+            request.setModelId(selectedModel);
+        }
+    }
+
+    private StreamCallback trackingCallback(StreamCallback delegate, String selectedModel) {
+        if (delegate == null) {
+            return null;
+        }
+        return new StreamCallback() {
+            @Override
+            public void onContent(String content) {
+                delegate.onContent(content);
+            }
+
+            @Override
+            public void onThinking(String content) {
+                delegate.onThinking(content);
+            }
+
+            @Override
+            public void onRunStarted(String runId) {
+                delegate.onRunStarted(runId);
+            }
+
+            @Override
+            public void onEvent(String eventName, Object payload) {
+                delegate.onEvent(eventName, payload);
+            }
+
+            @Override
+            public void onUsage(ChatTokenUsage usage) {
+                delegate.onUsage(usage);
+            }
+
+            @Override
+            public void onComplete() {
+                recordSuccess(selectedModel);
+                delegate.onComplete();
+            }
+
+            @Override
+            public void onError(Throwable error) {
+                recordFailure(selectedModel, error);
+                delegate.onError(error);
+            }
+        };
     }
 
     public boolean available(String modelId) {

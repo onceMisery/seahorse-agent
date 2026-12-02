@@ -282,6 +282,11 @@ public class SeahorseAgentAiAdapterAutoConfiguration {
     public StreamingChatModelPort seahorseMockStreamingChatModelPort() {
         return new StreamingChatModelPort() {
             @Override
+            public boolean supportsToolCalls() {
+                return false;
+            }
+
+            @Override
             public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback) {
                 completeMockStream(request, callback);
                 return () -> {

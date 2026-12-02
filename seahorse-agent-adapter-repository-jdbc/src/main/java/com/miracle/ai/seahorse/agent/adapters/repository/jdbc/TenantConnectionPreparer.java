@@ -22,6 +22,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -42,7 +43,7 @@ import java.sql.Statement;
 public class TenantConnectionPreparer {
 
     private static final Logger log = LoggerFactory.getLogger(TenantConnectionPreparer.class);
-    private static final String SET_TENANT_SQL = "SET app.current_tenant_id = '%s'";
+    private static final String SET_TENANT_SQL = "SELECT set_config('app.current_tenant_id', ?, false)";
 
     /**
      * 将当前 {@link TenantContext} 中的租户 ID 设置到数据库连接的 session 变量中。
@@ -60,8 +61,9 @@ public class TenantConnectionPreparer {
             log.error("[TenantConnectionPreparer] 非法的 tenantId: {}，拒绝设置", tenantId);
             throw new IllegalArgumentException("Invalid tenantId format: " + tenantId);
         }
-        try (Statement stmt = connection.createStatement()) {
-            stmt.execute(String.format(SET_TENANT_SQL, tenantId));
+        try (PreparedStatement stmt = connection.prepareStatement(SET_TENANT_SQL)) {
+            stmt.setString(1, tenantId);
+            stmt.execute();
         }
     }
 

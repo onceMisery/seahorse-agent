@@ -101,10 +101,18 @@ public class RoutingProperties {
 
     private static Map<String, Tier> defaultTiers() {
         Map<String, Tier> defaults = new LinkedHashMap<>();
-        defaults.put(ModelRoutingProperties.LOW, new Tier("gpt-4o-mini", 128_000, 0.00015d));
-        defaults.put(ModelRoutingProperties.MEDIUM, new Tier("gpt-4o-mini", 128_000, 0.00015d));
-        defaults.put(ModelRoutingProperties.HIGH, new Tier("gpt-4o", 128_000, 0.0025d));
-        defaults.put(ModelRoutingProperties.LARGE_CONTEXT, new Tier("gpt-4o", 200_000, 0.0025d));
+        defaults.put(ModelRoutingProperties.LOW, new Tier(ModelRoutingProperties.DEFAULT_LOW_MODEL,
+                ModelRoutingProperties.DEFAULT_STANDARD_CONTEXT_TOKENS,
+                ModelRoutingProperties.DEFAULT_LOW_COST_PER_1K));
+        defaults.put(ModelRoutingProperties.MEDIUM, new Tier(ModelRoutingProperties.DEFAULT_LOW_MODEL,
+                ModelRoutingProperties.DEFAULT_STANDARD_CONTEXT_TOKENS,
+                ModelRoutingProperties.DEFAULT_LOW_COST_PER_1K));
+        defaults.put(ModelRoutingProperties.HIGH, new Tier(ModelRoutingProperties.DEFAULT_HIGH_MODEL,
+                ModelRoutingProperties.DEFAULT_STANDARD_CONTEXT_TOKENS,
+                ModelRoutingProperties.DEFAULT_HIGH_COST_PER_1K));
+        defaults.put(ModelRoutingProperties.LARGE_CONTEXT, new Tier(ModelRoutingProperties.DEFAULT_HIGH_MODEL,
+                ModelRoutingProperties.DEFAULT_LARGE_CONTEXT_TOKENS,
+                ModelRoutingProperties.DEFAULT_HIGH_COST_PER_1K));
         return defaults;
     }
 

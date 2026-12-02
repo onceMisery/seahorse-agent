@@ -243,6 +243,7 @@ public class SeahorseAgentKernelMemoryAutoConfiguration {
             ObjectProvider<MemoryAliasPort> memoryAliasPort,
             ObjectProvider<MemoryReviewPolicyPort> memoryReviewPolicyPort,
             ObjectProvider<MemoryReviewFeedbackRepositoryPort> memoryReviewFeedbackRepositoryPort,
+            ObjectProvider<ShortTermMemoryMaintenancePort> shortTermMaintenancePort,
             ObjectProvider<MemoryKeywordIndexPort> memoryKeywordIndexPort,
             ObjectProvider<MemoryGraphIndexPort> memoryGraphIndexPort,
             ObjectProvider<UserMemoryPrivacySettingPort> userMemoryPrivacySettingPort,
@@ -296,6 +297,8 @@ public class SeahorseAgentKernelMemoryAutoConfiguration {
                 .memoryReviewPolicyPort(memoryReviewPolicyPort.getIfAvailable(MemoryReviewPolicyPort::defaults))
                 .memoryReviewFeedbackRepositoryPort(
                         memoryReviewFeedbackRepositoryPort.getIfAvailable(MemoryReviewFeedbackRepositoryPort::empty))
+                .shortTermMaintenancePort(
+                        shortTermMaintenancePort.getIfAvailable(ShortTermMemoryMaintenancePort::noop))
                 .captureRules(captureRuleProperties == null ? MemoryCaptureRules.defaults() : captureRuleProperties.toRules())
                 .build();
         return new UserMemoryPrivacyAwareMemoryEnginePort(

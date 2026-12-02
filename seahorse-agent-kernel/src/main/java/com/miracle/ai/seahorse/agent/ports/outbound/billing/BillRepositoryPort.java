@@ -53,6 +53,14 @@ public interface BillRepositoryPort {
     Optional<Bill> findByBillNo(String billNo);
 
     /**
+     * Finds a bill by its primary key. Adapters that cannot implement this must return
+     * {@link Optional#empty()} so callers fail closed instead of leaking line items.
+     */
+    default Optional<Bill> findById(Long billId) {
+        return Optional.empty();
+    }
+
+    /**
      * Checks whether a bill already exists for the given tenant and period.
      *
      * @param tenantId   the tenant identifier

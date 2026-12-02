@@ -100,6 +100,20 @@ public class MybatisPlusBillRepositoryAdapter implements BillRepositoryPort {
     }
 
     @Override
+    public Optional<Bill> findById(Long billId) {
+        if (billId == null) {
+            return Optional.empty();
+        }
+        try {
+            BillDO entity = billMapper.selectById(billId);
+            return entity != null ? Optional.of(toDomain(entity)) : Optional.empty();
+        } catch (Exception e) {
+            log.warn("Failed to query bill by id={}: {}", billId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public boolean existsForPeriod(String tenantId, String billPeriod) {
         String resolvedTenantId = JdbcTenantSupport.resolveTenantId(tenantId);
         Objects.requireNonNull(billPeriod, "billPeriod must not be null");

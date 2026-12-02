@@ -18,6 +18,7 @@
 package com.miracle.ai.seahorse.agent.adapters.web;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.miracle.ai.seahorse.agent.kernel.domain.billing.Bill;
 import com.miracle.ai.seahorse.agent.kernel.domain.billing.PlanCode;
 import com.miracle.ai.seahorse.agent.kernel.tenant.TenantContext;
 import com.miracle.ai.seahorse.agent.ports.inbound.billing.BillingInboundPort;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * REST controller for billing operations: plans, subscriptions, payments, and bills.
@@ -102,8 +104,16 @@ public class SeahorseBillingController {
 
     @GetMapping("/api/billing/bills/{billNo}")
     public ApiResponse<Object> getBillDetail(@PathVariable String billNo) {
-        return ApiResponses.requireService(billingPortProvider,
-                port -> port.getBillDetail(billNo));
+        String tenantId = TenantContext.get();
+        return ApiResponses.requireService(billingPortProvider, port -> {
+            Bill bill = port.getBillDetail(billNo);
+            // 账单详情此前只按 billNo 查询，猜到单号即可读到其他租户的账单。
+            // 沿用“不存在”语义返回空 data，不改变正常租户的响应形状。
+            if (bill == null || !Objects.equals(tenantId, bill.tenantId())) {
+                return null;
+            }
+            return bill;
+        });
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

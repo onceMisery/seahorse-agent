@@ -46,6 +46,7 @@ import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
@@ -108,8 +109,13 @@ public class SeahorseAgentBillingAutoConfiguration {
         return new JdbcTransactionRunnerAdapter(transactionManager);
     }
 
+    /**
+     * 生产默认不再注册假支付网关；仅显式开启 mock 时才可用。
+     */
     @Bean
     @ConditionalOnMissingBean(PaymentGatewayPort.class)
+    @ConditionalOnSeahorseAgentProperty(prefix = "seahorse-agent.billing.payment", name = "mock-enabled",
+            havingValue = "true")
     public StubPaymentGatewayAdapter seahorseStubPaymentGatewayAdapter() {
         return new StubPaymentGatewayAdapter();
     }
@@ -203,8 +209,11 @@ public class SeahorseAgentBillingAutoConfiguration {
             SubscriptionRepositoryPort subscriptionRepository,
             KnowledgeDocumentRepositoryPort documentRepository,
             AgentRunRepositoryPort agentRunRepository,
-            ObjectProvider<CostUsageRepositoryPort> costUsageRepositoryProvider) {
+            ObjectProvider<CostUsageRepositoryPort> costUsageRepositoryProvider,
+            Environment environment) {
+        boolean failClosed = environment.getProperty(
+                "seahorse-agent.billing.quota.fail-closed", Boolean.class, Boolean.TRUE);
         return new QuotaEnforcementService(subscriptionRepository, documentRepository,
-                agentRunRepository, costUsageRepositoryProvider.getIfAvailable());
+                agentRunRepository, costUsageRepositoryProvider.getIfAvailable(), failClosed);
     }
 }

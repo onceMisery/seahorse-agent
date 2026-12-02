@@ -18,16 +18,20 @@
 package com.miracle.ai.seahorse.agent.kernel.application.model;
 
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.RetrievedChunk;
-import com.miracle.ai.seahorse.agent.ports.outbound.model.ChatModelPort;
-import com.miracle.ai.seahorse.agent.ports.outbound.model.EmbeddingModelPort;
-import com.miracle.ai.seahorse.agent.ports.outbound.model.ModelProviderPort;
-import com.miracle.ai.seahorse.agent.ports.outbound.model.RerankModelPort;
-import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort;
 import com.miracle.ai.seahorse.agent.kernel.domain.chat.ChatRequest;
 import com.miracle.ai.seahorse.agent.kernel.domain.chat.StreamCallback;
 import com.miracle.ai.seahorse.agent.kernel.domain.chat.StreamCancellationHandle;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.ChatModelPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.EmbeddingModelPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.ModelHealthPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.ModelProviderPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.ModelRoutingStatePort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.RerankModelPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.model.TokenCounterPort;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 
@@ -79,5 +83,33 @@ class KernelModelRoutingServiceTests {
         Assertions.assertEquals(List.of("embed-a"), service.listModels("embedding"));
         Assertions.assertEquals(List.of(0.1F, 0.2F), service.embed("embed-a", "hello"));
         Assertions.assertSame(chunks, service.rerank("rerank-a", "hello", chunks));
+    }
+
+    @Test
+    void shouldUseSelectedModelAndRecordStreamingHealth() {
+        ChatModelPort chatModelPort = mock(ChatModelPort.class);
+        StreamingChatModelPort streamingChatModelPort = mock(StreamingChatModelPort.class);
+        ModelProviderPort providerPort = mock(ModelProviderPort.class);
+        ModelHealthPort healthPort = mock(ModelHealthPort.class);
+        StreamCancellationHandle handle = mock(StreamCancellationHandle.class);
+        when(providerPort.listModels("streaming_chat")).thenReturn(List.of("routed-model"));
+        when(healthPort.isHealthy("routed-model")).thenReturn(true);
+        when(streamingChatModelPort.streamChat(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(handle);
+        KernelModelRoutingService service = new KernelModelRoutingService(
+                chatModelPort, streamingChatModelPort, providerPort,
+                EmbeddingModelPort.noop(), RerankModelPort.noop(),
+                TokenCounterPort.approximate(), healthPort, ModelRoutingStatePort.firstAvailable());
+        ChatRequest request = ChatRequest.builder().messages(List.of()).build();
+        StreamCallback callback = mock(StreamCallback.class);
+
+        Assertions.assertSame(handle, service.streamChat(request, callback));
+        Assertions.assertEquals("routed-model", request.getModelId());
+
+        ArgumentCaptor<StreamCallback> callbackCaptor = ArgumentCaptor.forClass(StreamCallback.class);
+        verify(streamingChatModelPort).streamChat(org.mockito.ArgumentMatchers.eq(request),
+                callbackCaptor.capture());
+        callbackCaptor.getValue().onComplete();
+        verify(healthPort).recordSuccess("routed-model");
     }
 }

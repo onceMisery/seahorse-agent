@@ -34,6 +34,8 @@ public final class KernelAgentLoopOptions {
     private static final boolean DEFAULT_PARALLEL_STEPS = false;
     private static final int DEFAULT_MAX_PARALLEL_STEPS = 2;
     private static final boolean DEFAULT_CHECKPOINT_RESUME = false;
+    private static final int DEFAULT_MAX_MODEL_TURN_RETRIES = 1;
+    private static final int DEFAULT_REPEATED_TOOL_CALL_THRESHOLD = 2;
 
     private final int maxSteps;
     private final Duration perToolTimeout;
@@ -42,6 +44,8 @@ public final class KernelAgentLoopOptions {
     private final boolean parallelSteps;
     private final int maxParallelSteps;
     private final boolean checkpointResume;
+    private final int maxModelTurnRetries;
+    private final int repeatedToolCallThreshold;
     private final ModelContextEnvelopeOptions contextEnvelope;
     private final TaskPlanningPolicy taskPlanning;
 
@@ -70,6 +74,14 @@ public final class KernelAgentLoopOptions {
         this.parallelSteps = b.parallelSteps;
         this.maxParallelSteps = b.maxParallelSteps;
         this.checkpointResume = b.checkpointResume;
+        if (b.maxModelTurnRetries < 0) {
+            throw new IllegalArgumentException("maxModelTurnRetries 必须 >= 0");
+        }
+        if (b.repeatedToolCallThreshold < 2) {
+            throw new IllegalArgumentException("repeatedToolCallThreshold 必须 >= 2");
+        }
+        this.maxModelTurnRetries = b.maxModelTurnRetries;
+        this.repeatedToolCallThreshold = b.repeatedToolCallThreshold;
         this.contextEnvelope = Objects.requireNonNullElseGet(
                 b.contextEnvelope, ModelContextEnvelopeOptions::defaults);
         this.taskPlanning = Objects.requireNonNullElseGet(b.taskPlanning, TaskPlanningPolicy::defaults);
@@ -117,6 +129,20 @@ public final class KernelAgentLoopOptions {
     }
 
     /**
+     * @return 模型轮遇到可重试的瞬时错误（429/5xx）时，额外重试次数，默认 1
+     */
+    public int maxModelTurnRetries() {
+        return maxModelTurnRetries;
+    }
+
+    /**
+     * @return 同一“工具+参数”组合出现多少次后视为重复调用并抑制该工具，默认 2
+     */
+    public int repeatedToolCallThreshold() {
+        return repeatedToolCallThreshold;
+    }
+
+    /**
      * @return 任务规划策略，默认关闭（{@link TaskPlanningPolicy#defaults()}）
      */
     public TaskPlanningPolicy taskPlanning() {
@@ -139,6 +165,8 @@ public final class KernelAgentLoopOptions {
         private boolean parallelSteps = DEFAULT_PARALLEL_STEPS;
         private int maxParallelSteps = DEFAULT_MAX_PARALLEL_STEPS;
         private boolean checkpointResume = DEFAULT_CHECKPOINT_RESUME;
+        private int maxModelTurnRetries = DEFAULT_MAX_MODEL_TURN_RETRIES;
+        private int repeatedToolCallThreshold = DEFAULT_REPEATED_TOOL_CALL_THRESHOLD;
         private ModelContextEnvelopeOptions contextEnvelope = ModelContextEnvelopeOptions.defaults();
         private TaskPlanningPolicy taskPlanning = TaskPlanningPolicy.defaults();
 
@@ -174,6 +202,16 @@ public final class KernelAgentLoopOptions {
 
         public Builder checkpointResume(boolean checkpointResume) {
             this.checkpointResume = checkpointResume;
+            return this;
+        }
+
+        public Builder maxModelTurnRetries(int maxModelTurnRetries) {
+            this.maxModelTurnRetries = maxModelTurnRetries;
+            return this;
+        }
+
+        public Builder repeatedToolCallThreshold(int repeatedToolCallThreshold) {
+            this.repeatedToolCallThreshold = repeatedToolCallThreshold;
             return this;
         }
 
