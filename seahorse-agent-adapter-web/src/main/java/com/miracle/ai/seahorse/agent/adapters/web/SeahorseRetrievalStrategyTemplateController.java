@@ -49,13 +49,13 @@ public class SeahorseRetrievalStrategyTemplateController {
 
     @GetMapping("/knowledge-base/{kb-id}/retrieval-strategy-templates")
     public Map<String, Object> listTemplates(@PathVariable("kb-id") String kbId) {
-        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, templatePortProvider.getIfAvailable().listTemplates(kbId));
+        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, ApiResponses.requirePort(templatePortProvider).listTemplates(kbId));
     }
 
     @PostMapping("/knowledge-base/{kb-id}/retrieval-strategy-templates")
     public Map<String, Object> createTemplate(@PathVariable("kb-id") String kbId,
                                               @RequestBody RetrievalStrategyTemplatePayload request) {
-        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, templatePortProvider.getIfAvailable().upsertTemplate(kbId, request));
+        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, ApiResponses.requirePort(templatePortProvider).upsertTemplate(kbId, request));
     }
 
     @PutMapping("/knowledge-base/{kb-id}/retrieval-strategy-templates/{template-key}")
@@ -65,14 +65,14 @@ public class SeahorseRetrievalStrategyTemplateController {
         RetrievalStrategyTemplatePayload safeRequest = Objects.requireNonNull(request,
                 "request must not be null");
         return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA,
-                templatePortProvider.getIfAvailable().upsertTemplate(kbId, safeRequest.withTemplateKey(templateKey)));
+                ApiResponses.requirePort(templatePortProvider).upsertTemplate(kbId, safeRequest.withTemplateKey(templateKey)));
     }
 
     @DeleteMapping("/knowledge-base/{kb-id}/retrieval-strategy-templates/{template-key}")
     public Map<String, Object> deleteTemplate(@PathVariable("kb-id") String kbId,
                                               @PathVariable("template-key") String templateKey) {
         return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA,
-                Map.of("deleted", templatePortProvider.getIfAvailable().deleteTemplate(kbId, templateKey)));
+                Map.of("deleted", ApiResponses.requirePort(templatePortProvider).deleteTemplate(kbId, templateKey)));
     }
 
     @PostMapping("/knowledge-base/{kb-id}/retrieval-evaluation-datasets/{dataset-id}/comparisons/{comparison-id}/promote")

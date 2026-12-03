@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -78,6 +79,44 @@ class StreamingChatModelPortToolsTests {
     @Test
     void toolCallCollectorNoopDoesNotThrow() {
         assertDoesNotThrow(() -> ToolCallCollector.noop().onToolCalls(List.of()));
+    }
+
+    @Test
+    void adapterWithoutToolsImplementationMustNotClaimToolSupport() {
+        StreamingChatModelPort adapter = (request, callback) -> {
+            callback.onComplete();
+            return () -> { };
+        };
+
+        assertFalse(adapter.supportsToolCalls(),
+                "未覆盖 streamChatWithTools 的适配器不得声明支持工具调用");
+    }
+
+    @Test
+    void adapterWithToolsImplementationReportsToolSupport() {
+        StreamingChatModelPort adapter = new StreamingChatModelPort() {
+            @Override
+            public StreamCancellationHandle streamChat(ChatRequest request, StreamCallback callback) {
+                callback.onComplete();
+                return () -> { };
+            }
+
+            @Override
+            public StreamCancellationHandle streamChatWithTools(ChatRequest request,
+                                                                StreamCallback callback,
+                                                                ToolCallCollector collector) {
+                collector.onToolCalls(List.of());
+                callback.onComplete();
+                return () -> { };
+            }
+        };
+
+        assertTrue(adapter.supportsToolCalls());
+    }
+
+    @Test
+    void noopAdapterStillReportsNoToolSupport() {
+        assertFalse(StreamingChatModelPort.noop().supportsToolCalls());
     }
 
     private static final class RecordingCallback implements StreamCallback {

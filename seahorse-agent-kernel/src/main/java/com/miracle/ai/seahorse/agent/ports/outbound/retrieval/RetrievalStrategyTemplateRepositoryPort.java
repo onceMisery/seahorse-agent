@@ -52,9 +52,13 @@ public interface RetrievalStrategyTemplateRepositoryPort {
 
     /**
      * 软删除指定知识库的模板覆盖。
+     *
+     * <p>默认实现与 {@link #upsertTemplate(String, RetrievalStrategyTemplatePayload)} 保持一致：
+     * 只读仓储显式拒绝写入。返回 {@code false} 会让 Web 层把"能力不可用"包装成
+     * {@code code:"0", data:{deleted:false}} 的伪成功（CONTEXT.md 明令禁止）。
      */
     default boolean deleteTemplate(String kbId, String templateKey) {
-        return false;
+        throw new UnsupportedOperationException("retrieval strategy template repository is read-only");
     }
 
     static RetrievalStrategyTemplateRepositoryPort empty() {

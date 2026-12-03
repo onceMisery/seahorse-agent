@@ -35,11 +35,25 @@ public interface StreamingChatModelPort {
     }
 
     /**
-     * 适配器是否真正实现了 function-calling。默认按支持处理；noop / mock 适配器必须覆盖为 false，
-     * 避免 Agent 循环把“工具调用被静默丢弃”误认为“模型选择不调用工具”。
+     * 适配器是否真正实现了 function-calling。
+     *
+     * <p>默认实现探测适配器是否覆盖了 {@code streamChatWithTools(...)}：只有真正提供实现的
+     * 适配器才声明支持工具调用。这样消除"接口默认声称支持、但默认方法却抛
+     * {@link UnsupportedOperationException}"的自相矛盾，也避免 Agent 循环把
+     * “工具调用被静默丢弃”误认为“模型选择不调用工具”。
+     *
+     * <p>noop / mock 等无工具能力的适配器仍显式覆盖为 {@code false}；若生产适配器被 AOP
+     * 代理导致探测恒为 {@code true}，由 {@code AgentLoopModelTurns} 捕获端口抛出的
+     * {@link UnsupportedOperationException} 并转为可诊断的循环失败。
      */
     default boolean supportsToolCalls() {
-        return true;
+        try {
+            return getClass().getMethod("streamChatWithTools",
+                            ChatRequest.class, StreamCallback.class, ToolCallCollector.class)
+                    .getDeclaringClass() != StreamingChatModelPort.class;
+        } catch (NoSuchMethodException ex) {
+            return false;
+        }
     }
 
     /**

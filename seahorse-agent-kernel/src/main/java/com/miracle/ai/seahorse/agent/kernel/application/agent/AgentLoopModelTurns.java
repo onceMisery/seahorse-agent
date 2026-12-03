@@ -273,6 +273,12 @@ final class AgentLoopModelTurns {
                 }
                 collectedCalls.set(toolCalls == null ? List.of() : List.copyOf(toolCalls));
             });
+        } catch (UnsupportedOperationException ex) {
+            // 端口 default 抛出的 UOE 表示"该适配器未实现 function-calling"，属于能力不可用，
+            // 不是内部错误。转成可诊断的循环失败，避免裸 UOE 冒泡成 500 INTERNAL_ERROR。
+            throw withEvidence(new AgentLoopException(
+                    "Model adapter does not implement tool calls (function-calling): " + ex.getMessage(), ex),
+                    evidence);
         } catch (RuntimeException ex) {
             throw withEvidence(ex, evidence);
         }

@@ -142,6 +142,22 @@ public class SeahorseWebExceptionHandler {
                 .body(response("AUTH_SESSION_INVALID", ex.getMessage(), request, Map.of()));
     }
 
+    /**
+     * 端口 default / 只读兜底实现抛出的 {@link UnsupportedOperationException} 表示某项能力
+     * 在当前装配下不可用，而不是服务端内部错误。
+     *
+     * <p>CONTEXT.md 要求「显式功能禁用」返回稳定且可诊断的禁用结果；这里统一映射为 503 +
+     * {@code FEATURE_UNAVAILABLE} 并透传端口给出的原因，避免落到兜底 500
+     * {@code INTERNAL_ERROR}（不可诊断），或被上游包装成 {@code code:"0"} 伪成功。
+     */
+    @ExceptionHandler(UnsupportedOperationException.class)
+    public ResponseEntity<ErrorResponse> capabilityUnavailable(UnsupportedOperationException ex,
+                                                               HttpServletRequest request) {
+        LOGGER.warn("Capability unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(response("FEATURE_UNAVAILABLE", ex.getMessage(), false, request, Map.of()));
+    }
+
     @ExceptionHandler(AdvancedFeatureDisabledException.class)
     public ResponseEntity<ErrorResponse> advancedFeatureDisabled(AdvancedFeatureDisabledException ex,
                                                                  HttpServletRequest request) {

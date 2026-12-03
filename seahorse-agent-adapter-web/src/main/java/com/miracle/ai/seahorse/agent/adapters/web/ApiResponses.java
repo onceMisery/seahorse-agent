@@ -49,15 +49,23 @@ public final class ApiResponses {
     private ApiResponses() {
     }
 
-    public static <P, T> ApiResponse<T> requireService(ObjectProvider<P> provider, Function<P, T> action) {
-        if (provider == null) {
-            throw new IllegalStateException(SERVICE_NOT_AVAILABLE_MESSAGE);
-        }
-        P port = provider.getIfAvailable();
+    /**
+     * 取出端口，缺失时抛出稳定的 {@link IllegalStateException}（由全局异常映射为 409）。
+     *
+     * <p>用于返回 {@code Map} 形态的历史 controller：它们不能直接用
+     * {@link #requireService(ObjectProvider, Function)}，但仍必须显式判空，
+     * 避免 {@code getIfAvailable().xxx()} 在 bean 缺失时抛 NPE 落到兜底 500。
+     */
+    public static <P> P requirePort(ObjectProvider<P> provider) {
+        P port = provider == null ? null : provider.getIfAvailable();
         if (port == null) {
             throw new IllegalStateException(SERVICE_NOT_AVAILABLE_MESSAGE);
         }
-        return ApiResponse.ok(action.apply(port));
+        return port;
+    }
+
+    public static <P, T> ApiResponse<T> requireService(ObjectProvider<P> provider, Function<P, T> action) {
+        return ApiResponse.ok(action.apply(requirePort(provider)));
     }
 
     /**

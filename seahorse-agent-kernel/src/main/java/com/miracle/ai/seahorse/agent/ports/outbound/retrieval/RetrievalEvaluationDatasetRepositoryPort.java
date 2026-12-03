@@ -58,7 +58,9 @@ public interface RetrievalEvaluationDatasetRepositoryPort {
 
             @Override
             public boolean deleteDataset(String knowledgeBaseId, String datasetId) {
-                return false;
+                // 与 upsertDataset 保持一致：只读兜底显式拒绝写入，避免上层把
+                // code:"0", data:{deleted:false} 误报为"删除成功但目标不存在"。
+                throw new UnsupportedOperationException("retrieval evaluation dataset repository is read-only");
             }
         };
     }

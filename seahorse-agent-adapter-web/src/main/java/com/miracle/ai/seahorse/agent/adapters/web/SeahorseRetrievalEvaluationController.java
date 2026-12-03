@@ -50,7 +50,7 @@ public class SeahorseRetrievalEvaluationController {
         RetrievalEvaluationRequest safeRequest = request == null
                 ? new RetrievalEvaluationRequest("", "", 5, null, java.util.List.of())
                 : request;
-        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, evaluationPortProvider.getIfAvailable().evaluate(safeRequest.toCommand(kbId)));
+        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, ApiResponses.requirePort(evaluationPortProvider).evaluate(safeRequest.toCommand(kbId)));
     }
 
     @PostMapping("/knowledge-base/{kb-id}/retrieval-quality/compare")
@@ -59,6 +59,6 @@ public class SeahorseRetrievalEvaluationController {
         RetrievalEvaluationComparisonRequest safeRequest = request == null
                 ? new RetrievalEvaluationComparisonRequest("", "", 5, java.util.List.of(), java.util.List.of())
                 : request;
-        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, evaluationPortProvider.getIfAvailable().compare(safeRequest.toCommand(kbId)));
+        return Map.of(KEY_CODE, SUCCESS_CODE, KEY_DATA, ApiResponses.requirePort(evaluationPortProvider).compare(safeRequest.toCommand(kbId)));
     }
 }

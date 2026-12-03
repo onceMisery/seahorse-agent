@@ -37,8 +37,10 @@ import java.util.Objects;
  * Jina AI rerank model adapter for the Advanced RAG pipeline.
  *
  * <p>Calls the Jina AI rerank endpoint ({@code https://api.jina.ai/v1/rerank})
- * using {@link java.net.http.HttpClient}. On any failure the adapter degrades
- * gracefully by returning the documents in their original order.
+ * using {@link java.net.http.HttpClient}. On any failure the adapter returns the
+ * documents in their original order with <em>unscored</em> results and logs an
+ * explicit warning: no synthetic relevance scores are invented, so downstream
+ * consumers can tell that reranking did not actually run for this request.
  */
 public class JinaRerankModelAdapter implements RerankModelPort {
 
@@ -84,7 +86,11 @@ public class JinaRerankModelAdapter implements RerankModelPort {
         try {
             return doRerank(query, documents, topK);
         } catch (Exception ex) {
-            log.warn("Jina rerank failed, falling back to original order: {}", ex.getMessage());
+            // 显式标注"本次请求未执行 rerank"，且不编造相关性分数；下游不应把降级结果
+            // 当作模型真实打分（CONTEXT.md 禁止无证据的自动降级）。
+            log.warn("Jina rerank failed ({}): {}. Returning original order with UNSCORED results; "
+                            + "rerank is NOT applied for this request",
+                    ex.getClass().getSimpleName(), ex.getMessage());
             return fallbackResults(documents, topK);
         }
     }
@@ -142,11 +148,19 @@ public class JinaRerankModelAdapter implements RerankModelPort {
         return List.copyOf(rerankResults);
     }
 
-    private List<RerankResult> fallbackResults(List<String> documents, int topK) {
-        int limit = Math.min(documents.size(), topK);
+    /**
+     * 降级仅保留原始候选顺序，并把每条结果标记为"未评分"（中性 0.0）。
+     *
+     * <p>此前按 {@code 1.0 - i / size} 生成递减分数，等于凭空编造模型相关性判断，
+     * 会让下游把降级结果当成真实 rerank 输出。统一中性分数也保证稳定排序不被改变。
+     * 包可见以便契约测试直接验证降级语义，无需发起真实网络请求。
+     */
+    static List<RerankResult> fallbackResults(List<String> documents, int topK) {
+        List<String> safeDocuments = documents == null ? List.of() : documents;
+        int limit = Math.min(safeDocuments.size(), Math.max(0, topK));
         List<RerankResult> results = new ArrayList<>(limit);
         for (int i = 0; i < limit; i++) {
-            results.add(new RerankResult(i, 1.0 - (double) i / documents.size()));
+            results.add(new RerankResult(i, 0.0D));
         }
         return List.copyOf(results);
     }

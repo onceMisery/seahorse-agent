@@ -149,4 +149,33 @@ class SeahorseWebExceptionHandlerTests {
         assertThat(advancedDisabled.getBody()).isNotNull();
         assertThat(advancedDisabled.getBody().retryable()).isFalse();
     }
+
+    @Test
+    void shouldReturnDiagnosableFeatureUnavailableInsteadOfInternalError() {
+        SeahorseWebExceptionHandler handler = new SeahorseWebExceptionHandler();
+        MockHttpServletRequest request = new MockHttpServletRequest(
+                "POST", "/api/mcp/servers/demo/restart");
+
+        ResponseEntity<ErrorResponse> response = handler.capabilityUnavailable(
+                new UnsupportedOperationException("MCP server restart is unsupported"), request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("FEATURE_UNAVAILABLE");
+        assertThat(response.getBody().message()).contains("MCP server restart is unsupported");
+        assertThat(response.getBody().path()).isEqualTo("/api/mcp/servers/demo/restart");
+        assertThat(response.getBody().retryable()).isFalse();
+    }
+
+    @Test
+    void shouldRedactCredentialsInFeatureUnavailableMessage() {
+        SeahorseWebExceptionHandler handler = new SeahorseWebExceptionHandler();
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/run-profiles/1/approve");
+
+        ResponseEntity<ErrorResponse> response = handler.capabilityUnavailable(
+                new UnsupportedOperationException("approval unavailable token=sk-live-secret"), request);
+
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().message()).doesNotContain("sk-live-secret").contains("[REDACTED]");
+    }
 }
