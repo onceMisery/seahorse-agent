@@ -9,7 +9,6 @@ import { MemoryTracePanel } from "./components/MemoryTracePanel";
 import { MemoryRecallEvalPanel } from "./components/MemoryRecallEvalPanel";
 import { MemoryPolicyConfigPanel } from "./components/MemoryPolicyConfigPanel";
 import { MemoryOperationsPanel } from "./components/MemoryOperationsPanel";
-import { MemoryCleanupPanel } from "./components/MemoryCleanupPanel";
 
 export function MemoryGovernancePage() {
   const featureState = getAdvancedFeatureState(ADVANCED_ADMIN_FEATURES.MEMORY_GOVERNANCE);
@@ -37,7 +36,6 @@ export function MemoryGovernancePage() {
           <TabsTrigger value="recall">召回评测</TabsTrigger>
           <TabsTrigger value="policy">策略配置</TabsTrigger>
           <TabsTrigger value="operations">运维视图</TabsTrigger>
-          <TabsTrigger value="cleanup">清理建议</TabsTrigger>
         </TabsList>
 
         <TabsContent value="review">
@@ -70,10 +68,6 @@ export function MemoryGovernancePage() {
 
         <TabsContent value="operations">
           <MemoryOperationsPanel />
-        </TabsContent>
-
-        <TabsContent value="cleanup">
-          <MemoryCleanupPanel />
         </TabsContent>
       </Tabs>
     </div>

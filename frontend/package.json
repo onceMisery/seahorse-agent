@@ -12,7 +12,10 @@
     "test": "vitest --run --pool threads --no-file-parallelism --maxWorkers 1",
     "test:watch": "vitest",
     "gen:endpoints": "node scripts/generate-backend-endpoint-manifest.mjs",
-    "check:endpoints": "node scripts/generate-backend-endpoint-manifest.mjs --check"
+    "check:endpoints": "node scripts/generate-backend-endpoint-manifest.mjs --check",
+    "gen:endpoint-ownership": "node scripts/generate-backend-endpoint-ownership.mjs",
+    "check:endpoint-ownership": "node scripts/generate-backend-endpoint-ownership.mjs --check",
+    "check:contracts": "npm run check:endpoints && npm run check:endpoint-ownership"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.4",

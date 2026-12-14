@@ -77,7 +77,7 @@ public class AgentScopeA2AToolPortAdapter implements DescribedToolPort, ToolReso
             A2AAgentResult result;
             try {
                 result = connector.invoke(new A2AAgentRequest(
-                        TenantContext.get(),
+                        TenantContext.require(),
                         agentName,
                         prompt,
                         metadata));

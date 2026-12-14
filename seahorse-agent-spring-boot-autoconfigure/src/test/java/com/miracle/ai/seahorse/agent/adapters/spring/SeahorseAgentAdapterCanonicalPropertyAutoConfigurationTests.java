@@ -400,7 +400,13 @@ class SeahorseAgentAdapterCanonicalPropertyAutoConfigurationTests {
             assertThat(probe.adapterTypes())
                     .containsEntry("embedding-dimension", "0")
                     .containsEntry("vector-dimension", "0");
-            assertThat(probe.probeComponents().get("embedding.dimension").available()).isTrue();
+            ReadinessProbePort.ComponentStatus dimensionStatus =
+                    probe.probeComponents().get("embedding.dimension");
+            assertThat(dimensionStatus.available()).isFalse();
+            assertThat(dimensionStatus.adapterType()).isEqualTo("skipped");
+            ReadinessCheck dimensionCheck = context.getBean(ReadinessInboundPort.class)
+                    .runCheck("embedding.dimension");
+            assertThat(dimensionCheck.status()).isEqualTo(ReadinessCheck.Status.SKIPPED);
         });
     }
 

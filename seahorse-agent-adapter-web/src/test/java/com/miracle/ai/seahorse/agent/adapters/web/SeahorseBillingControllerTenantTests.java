@@ -20,6 +20,7 @@ package com.miracle.ai.seahorse.agent.adapters.web;
 import com.miracle.ai.seahorse.agent.kernel.domain.billing.Bill;
 import com.miracle.ai.seahorse.agent.kernel.tenant.TenantContext;
 import com.miracle.ai.seahorse.agent.ports.inbound.billing.BillingInboundPort;
+import com.miracle.ai.seahorse.agent.ports.inbound.billing.PaymentSubscriptionInboundPort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,6 +30,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -63,6 +65,34 @@ class SeahorseBillingControllerTenantTests {
 
         assertThat(response.code()).isEqualTo("0");
         assertThat(response.data()).isNull();
+    }
+
+    @Test
+    void shouldRejectBillingWritesWhenTenantContextIsMissing() {
+        PaymentSubscriptionInboundPort port = mock(PaymentSubscriptionInboundPort.class);
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+        beanFactory.addBean(PaymentSubscriptionInboundPort.class.getName(), port);
+        SeahorseBillingController controller = new SeahorseBillingController(
+                beanFactory.getBeanProvider(PaymentSubscriptionInboundPort.class), null);
+
+        assertThatThrownBy(() -> controller.subscribe(
+                new SeahorseBillingController.SubscribeRequest(null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TenantContext");
+        assertThatThrownBy(() -> controller.createOrder(
+                new SeahorseBillingController.CreateOrderRequest(null, null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TenantContext");
+    }
+
+    @Test
+    void shouldRejectBillDetailReadWhenTenantContextIsMissing() {
+        BillingInboundPort port = mock(BillingInboundPort.class);
+        SeahorseBillingController controller = new SeahorseBillingController(null, provider(port));
+
+        assertThatThrownBy(() -> controller.getBillDetail("BILL-1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("TenantContext");
     }
 
     private static Bill bill(String tenantId) {

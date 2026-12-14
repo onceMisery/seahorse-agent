@@ -55,8 +55,11 @@ export type FeatureState = {
   reason?: string;
 };
 
-function resolveProductMode(value: string | undefined): ProductMode {
-  const normalized = (value || PRODUCT_MODES.DEMO).trim().toLowerCase();
+export function resolveProductMode(value: string | undefined): ProductMode {
+  const normalized = (value ?? "").trim().toLowerCase();
+  if (!normalized || normalized === PRODUCT_MODES.DEMO) {
+    return PRODUCT_MODES.DEMO;
+  }
   // Backward compat: accept old values alongside new ones
   if (normalized === PRODUCT_MODES.ENTERPRISE || normalized === "enterprise-platform") {
     return PRODUCT_MODES.ENTERPRISE;
@@ -64,7 +67,10 @@ function resolveProductMode(value: string | undefined): ProductMode {
   if (normalized === PRODUCT_MODES.RAG) {
     return PRODUCT_MODES.RAG;
   }
-  return PRODUCT_MODES.DEMO;
+  // 与服务端 ProductMode.fromProperty 保持一致：非法配置直接失败，避免静默降级到 demo。
+  throw new Error(
+    `未知的 VITE_SEAHORSE_PRODUCT_MODE="${value}"，可选值：demo、enterprise、rag`
+  );
 }
 
 const productMode = resolveProductMode(import.meta.env.VITE_SEAHORSE_PRODUCT_MODE);

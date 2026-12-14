@@ -25,6 +25,7 @@ import com.miracle.ai.seahorse.agent.ports.outbound.cache.RateLimitDecision;
 import com.miracle.ai.seahorse.agent.ports.outbound.cache.RateLimiterPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.coordination.DistributedLockPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.id.IdGeneratorPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -42,7 +43,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>该实现只保证单 JVM 内可见性，适用于本地开发和单节点部署。多节点部署应切换到 Redis/Redisson adapter。
  */
 public class LocalCacheAdapter implements KeyValueCachePort, RateLimiterPort, PubSubPort,
-        DistributedLockPort, IdGeneratorPort {
+        DistributedLockPort, IdGeneratorPort, ComponentHealthPort {
 
     private static final int DEFAULT_MAX_CACHE_ENTRIES = 10_000;
 
@@ -62,6 +63,11 @@ public class LocalCacheAdapter implements KeyValueCachePort, RateLimiterPort, Pu
             throw new IllegalArgumentException("maxCacheEntries must be positive");
         }
         this.maxCacheEntries = maxCacheEntries;
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        return HealthResult.healthy("in-memory cache entries=" + cache.size() + "/" + maxCacheEntries);
     }
 
     @Override

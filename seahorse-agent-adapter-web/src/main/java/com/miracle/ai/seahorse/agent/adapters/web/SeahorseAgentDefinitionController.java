@@ -84,8 +84,7 @@ public class SeahorseAgentDefinitionController {
         // Auto-fill tenantId from TenantContext if not provided
         String tenantId = safeRequest.tenantId();
         if (tenantId == null || tenantId.isBlank()) {
-            String ctxTenant = TenantContext.get();
-            tenantId = (ctxTenant != null && !ctxTenant.isBlank()) ? ctxTenant : "default";
+            tenantId = TenantContext.require();
         }
 
         // Validate required fields at web layer for friendly 400 errors

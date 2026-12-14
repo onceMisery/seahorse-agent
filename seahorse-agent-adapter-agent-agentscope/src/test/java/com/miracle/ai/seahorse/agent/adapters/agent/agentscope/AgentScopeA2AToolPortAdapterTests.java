@@ -65,6 +65,20 @@ class AgentScopeA2AToolPortAdapterTests {
     }
 
     @Test
+    void rejectsRemoteInvocationWhenTenantContextIsMissing() {
+        CapturingConnector connector = new CapturingConnector();
+        AgentScopeA2AToolPortAdapter adapter = new AgentScopeA2AToolPortAdapter(connector);
+
+        var result = adapter.invoke("call-1", AgentScopeA2AToolPortAdapter.TOOL_ID, Map.of(
+                "agentName", "planner",
+                "prompt", "draft a plan"));
+
+        assertFalse(result.success());
+        assertTrue(result.error().contains("TenantContext"));
+        assertEquals(null, connector.request.get());
+    }
+
+    @Test
     void resolvesAgentNameAsAuthoritativeRemoteResourceReference() {
         AgentScopeA2AToolPortAdapter adapter = new AgentScopeA2AToolPortAdapter(new CapturingConnector());
         ToolInvocationRequest request = new ToolInvocationRequest(

@@ -17,6 +17,7 @@
 
 package com.miracle.ai.seahorse.agent.adapters.storage.local;
 
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.storage.ObjectStoragePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.storage.StoredObject;
 
@@ -31,7 +32,7 @@ import java.util.UUID;
 /**
  * 本地文件系统对象存储 adapter。
  */
-public class LocalObjectStorageAdapter implements ObjectStoragePort {
+public class LocalObjectStorageAdapter implements ObjectStoragePort, ComponentHealthPort {
 
     private static final String URL_PREFIX = "local://";
     private static final String DEFAULT_BUCKET = "default";
@@ -44,6 +45,21 @@ public class LocalObjectStorageAdapter implements ObjectStoragePort {
 
     public LocalObjectStorageAdapter(Path rootDirectory) {
         this.rootDirectory = Objects.requireNonNull(rootDirectory, "rootDirectory must not be null");
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try {
+            Files.createDirectories(rootDirectory);
+            if (!Files.isWritable(rootDirectory)) {
+                return HealthResult.unhealthy("local storage directory is not writable: " + rootDirectory);
+            }
+            return HealthResult.healthy("local storage writable: " + rootDirectory);
+        } catch (Exception ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("local storage health check failed: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     @Override

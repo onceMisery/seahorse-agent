@@ -17,6 +17,7 @@
 
 package com.miracle.ai.seahorse.agent.adapters.storage.s3;
 
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.storage.ObjectStoragePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.storage.StoredObject;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -34,14 +35,36 @@ import java.util.UUID;
 /**
  * S3 对象存储 adapter。
  */
-public class S3ObjectStorageAdapter implements ObjectStoragePort {
+public class S3ObjectStorageAdapter implements ObjectStoragePort, ComponentHealthPort {
 
     private static final String URL_PREFIX = "s3://";
 
     private final S3Client s3Client;
+    private final String defaultBucket;
 
     public S3ObjectStorageAdapter(S3Client s3Client) {
+        this(s3Client, null);
+    }
+
+    public S3ObjectStorageAdapter(S3Client s3Client, String defaultBucket) {
         this.s3Client = Objects.requireNonNull(s3Client, "s3Client must not be null");
+        this.defaultBucket = defaultBucket == null ? "" : defaultBucket.trim();
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try {
+            if (!defaultBucket.isBlank()) {
+                s3Client.headBucket(builder -> builder.bucket(defaultBucket));
+                return HealthResult.healthy("bucket reachable: " + defaultBucket);
+            }
+            s3Client.listBuckets();
+            return HealthResult.healthy("s3 reachable");
+        } catch (Exception ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("S3 health check failed: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     @Override

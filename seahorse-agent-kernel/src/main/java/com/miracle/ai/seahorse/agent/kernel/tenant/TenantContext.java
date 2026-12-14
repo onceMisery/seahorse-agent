@@ -39,14 +39,14 @@ public final class TenantContext {
     /**
      * 设置当前线程的租户 ID。
      *
-     * @param tenantId 租户标识，不允许为 null
-     * @throws IllegalArgumentException 如果 tenantId 为 null
+     * @param tenantId 租户标识，不允许为 null 或空白
+     * @throws IllegalArgumentException 如果 tenantId 为 null 或空白
      */
     public static void set(String tenantId) {
-        if (tenantId == null) {
-            throw new IllegalArgumentException("tenantId 不能为 null");
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId 不能为空");
         }
-        TENANT_ID.set(tenantId);
+        TENANT_ID.set(tenantId.trim());
     }
 
     /**
@@ -67,7 +67,7 @@ public final class TenantContext {
      */
     public static String require() {
         String tenantId = TENANT_ID.get();
-        if (tenantId == null) {
+        if (tenantId == null || tenantId.isBlank()) {
             throw new IllegalStateException(
                     "TenantContext 未设置。请确保 TenantInterceptor 已正确注册，"
                     + "或者在异步场景中使用了 capture/restore 传播租户上下文。");
@@ -105,13 +105,28 @@ public final class TenantContext {
     }
 
     /**
+     * 捕获当前租户 ID，未设置时直接拒绝。用于写路径或跨租户异步传播，
+     * 避免子线程静默回落到默认租户。
+     *
+     * @return 当前租户 ID
+     * @throws IllegalStateException 如果租户 ID 未设置
+     */
+    public static String captureRequired() {
+        return require();
+    }
+
+    /**
      * 恢复之前捕获的租户 ID。如果传入 null 则等同于 {@link #clear()}。
+     *
+     * @throws IllegalArgumentException 如果传入空白租户 ID
      */
     public static void restore(String tenantId) {
         if (tenantId == null) {
             TENANT_ID.remove();
+        } else if (tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId 不能为空白");
         } else {
-            TENANT_ID.set(tenantId);
+            TENANT_ID.set(tenantId.trim());
         }
     }
 

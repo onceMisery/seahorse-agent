@@ -28,18 +28,19 @@ import com.miracle.ai.seahorse.agent.ports.outbound.agent.AgentRunRepositoryPort
 import com.miracle.ai.seahorse.agent.ports.outbound.auth.CurrentUserPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.workflow.WorkflowVisualizationRepositoryPort;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /**
  * Auto-configuration for Advanced RAG (Module 09) and Workflow Visualization (Module 08).
  *
  * <p>Registers the following beans:
  * <ul>
- *   <li>{@link JinaRerankModelAdapter} — when {@code seahorse.agent.jina.api-key} is set</li>
+ *   <li>{@link JinaRerankModelAdapter} — when {@code seahorse-agent.jina.api-key} is set
+ *       (legacy {@code seahorse.agent.jina.api-key} remains supported)</li>
  *   <li>{@link NoOpQueryRewriteAdapter} — when no other {@link QueryRewritePort} bean exists</li>
  *   <li>{@link KernelWorkflowVisualizationService} — when repository port is available</li>
  *   <li>{@link WorkflowEventPublisher} — always</li>
@@ -56,10 +57,25 @@ public class SeahorseAgentRagWorkflowAutoConfiguration {
     @Bean
     @ConditionalOnSeahorseAgentProperty(prefix = "seahorse-agent.jina", name = "api-key")
     @ConditionalOnMissingBean(name = "advancedRagRerankModelPort")
-    public RerankModelPort jinaRerankModelAdapter(
-            @Value("${seahorse.agent.jina.api-key}") String apiKey,
-            @Value("${seahorse.agent.jina.rerank-model:jina-reranker-v2-base-multilingual}") String model) {
-        return new JinaRerankModelAdapter(apiKey, model);
+    public RerankModelPort jinaRerankModelAdapter(Environment environment) {
+        String apiKey = resolveProperty(environment,
+                "seahorse-agent.jina.api-key", "seahorse.agent.jina.api-key");
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException(
+                    "seahorse-agent.jina.api-key must not be blank when Jina rerank is enabled");
+        }
+        String model = resolveProperty(environment,
+                "seahorse-agent.jina.rerank-model", "seahorse.agent.jina.rerank-model");
+        return new JinaRerankModelAdapter(apiKey,
+                model == null || model.isBlank() ? "jina-reranker-v2-base-multilingual" : model.trim());
+    }
+
+    private static String resolveProperty(Environment environment, String canonicalName, String legacyName) {
+        String value = environment.getProperty(canonicalName);
+        if (value == null || value.isBlank()) {
+            value = environment.getProperty(legacyName);
+        }
+        return value;
     }
 
     /**

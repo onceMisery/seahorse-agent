@@ -56,7 +56,7 @@ public class KnowledgeBasePermissionService {
             throw new IllegalArgumentException("permission 不能为空");
         }
 
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
 
         // 检查是否已存在权限
         Optional<KnowledgeBasePermission> existing = repositoryPort.findByKbIdAndUserId(kbId, userId);

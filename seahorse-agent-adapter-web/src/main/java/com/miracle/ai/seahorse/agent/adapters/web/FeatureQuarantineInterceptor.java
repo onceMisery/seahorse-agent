@@ -98,7 +98,10 @@ public final class FeatureQuarantineInterceptor implements HandlerInterceptor {
     }
 
     private static boolean matchesSegment(String uri, String prefix) {
-        return uri.equals(prefix) || uri.startsWith(prefix + "/") || uri.startsWith(prefix + "?");
+        return uri.equals(prefix)
+                || uri.startsWith(prefix + "/")
+                || uri.startsWith(prefix + "?")
+                || uri.startsWith(prefix + ":");
     }
 
     private static Map<String, AdvancedFeature> buildPrefixes() {
@@ -120,6 +123,8 @@ public final class FeatureQuarantineInterceptor implements HandlerInterceptor {
         prefixes.put("/agent/plugins", AdvancedFeature.PLUGIN);
         prefixes.put("/mcp/servers", AdvancedFeature.MCP_TOOL);
         prefixes.put("/api/mcp/servers", AdvancedFeature.MCP_TOOL);
+        prefixes.put("/tool-invocations", AdvancedFeature.TOOL_CATALOG_MANAGEMENT);
+        prefixes.put("/api/tool-invocations", AdvancedFeature.TOOL_CATALOG_MANAGEMENT);
         prefixes.put("/api/policy-adjustment-tickets", AdvancedFeature.MEMORY_GOVERNANCE);
         prefixes.put("/memory-review", AdvancedFeature.MEMORY_GOVERNANCE);
         prefixes.put("/memories/quality-snapshots", AdvancedFeature.MEMORY_GOVERNANCE);

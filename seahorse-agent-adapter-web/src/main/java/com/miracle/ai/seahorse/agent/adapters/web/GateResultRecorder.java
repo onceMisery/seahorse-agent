@@ -48,6 +48,7 @@ public class GateResultRecorder {
             return safeResult;
         }
         if (sourceTenantId == null || sourceTenantId.isBlank()) {
+            TenantContext.require();
             return port.save(safeResult);
         }
         String previousTenantId = TenantContext.capture();

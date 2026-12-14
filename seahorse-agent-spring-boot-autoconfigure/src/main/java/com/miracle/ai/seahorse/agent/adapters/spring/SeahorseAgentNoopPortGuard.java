@@ -98,6 +98,7 @@ public class SeahorseAgentNoopPortGuard implements SmartInitializingSingleton {
     private final ApplicationContext applicationContext;
     private final boolean enforceClassA;
     private final Map<Class<?>, RiskClass> classifications;
+    private volatile List<Inspection> lastInspections = List.of();
 
     public SeahorseAgentNoopPortGuard(ApplicationContext applicationContext, boolean enforceClassA) {
         this(applicationContext, enforceClassA, defaultClassifications());
@@ -128,19 +129,32 @@ public class SeahorseAgentNoopPortGuard implements SmartInitializingSingleton {
             Class<?> portClass = entry.getKey();
             RiskClass riskClass = entry.getValue();
             Object bean = resolveBean(portClass);
-            Inspection inspection = inspect(portClass, bean, riskClass);
-            inspections.add(inspection);
+            inspections.add(inspect(portClass, bean, riskClass));
+        }
+        lastInspections = List.copyOf(inspections);
+        for (Inspection inspection : inspections) {
             report(inspection);
-            if (enforceClassA && inspection.riskClass() == RiskClass.CLASS_A_FAIL_FAST
-                    && (inspection.missing() || inspection.isNoopFallback())) {
-                String binding = inspection.missing()
-                        ? "missing"
-                        : "NoopFallback " + inspection.actualClass().getName();
-                throw new NoopFallbackEnforcementException("Required Class A port is not production-ready: "
-                        + portClass.getName() + " => " + binding);
+        }
+        if (enforceClassA) {
+            for (Inspection inspection : inspections) {
+                if (inspection.riskClass() == RiskClass.CLASS_A_FAIL_FAST
+                        && (inspection.missing() || inspection.isNoopFallback())) {
+                    String binding = inspection.missing()
+                            ? "missing"
+                            : "NoopFallback " + inspection.actualClass().getName();
+                    throw new NoopFallbackEnforcementException("Required Class A port is not production-ready: "
+                            + inspection.portClass().getName() + " => " + binding);
+                }
             }
         }
         return inspections;
+    }
+
+    /**
+     * 最近一次 {@link #inspect()} 的只读快照，供 readiness/排障聚合使用，不触发重新探测或日志输出。
+     */
+    public List<Inspection> snapshot() {
+        return lastInspections;
     }
 
     @Override

@@ -66,7 +66,7 @@ public class SeahorseAgentS3StorageAutoConfiguration {
     @Bean
     @ConditionalOnBean(S3Client.class)
     @ConditionalOnMissingBean(ObjectStoragePort.class)
-    public ObjectStoragePort seahorseS3ObjectStorageAdapter(S3Client s3Client) {
-        return new S3ObjectStorageAdapter(s3Client);
+    public ObjectStoragePort seahorseS3ObjectStorageAdapter(S3Client s3Client, S3StorageProperties properties) {
+        return new S3ObjectStorageAdapter(s3Client, properties.getBucket());
     }
 }

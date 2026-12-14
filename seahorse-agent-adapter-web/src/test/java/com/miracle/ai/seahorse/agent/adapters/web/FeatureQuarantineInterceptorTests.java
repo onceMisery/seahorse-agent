@@ -69,6 +69,7 @@ class FeatureQuarantineInterceptorTests {
             "/knowledge-base/kb1/version-quality/compare",
             "/mcp/servers",
             "/api/mcp/servers",
+            "/api/cost-usage:aggregate",
             "/agent/plugins/status"
     };
 
@@ -79,6 +80,7 @@ class FeatureQuarantineInterceptorTests {
             "/memories/conflicts/interactive-resolve",
             "/user/me",
             "/api/billing-xyz",
+            "/api/cost-usage-records",
             "/memory-review-extra",
             "/metadata-review-extra",
             "/api/mcp/servers-extra",
@@ -141,6 +143,23 @@ class FeatureQuarantineInterceptorTests {
     }
 
     @Test
+    void toolInvocationAuditEndpointsFollowToolCatalogGate() throws Exception {
+        MockMvc disabled = mvc(AdvancedFeatureGate.configured(
+                ProductMode.ENTERPRISE, Map.of()));
+        disabled.perform(get("/tool-invocations"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+        disabled.perform(get("/api/tool-invocations"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+
+        MockMvc enabled = mvc(AdvancedFeatureGate.configured(
+                ProductMode.ENTERPRISE, Map.of(AdvancedFeature.TOOL_CATALOG_MANAGEMENT, true)));
+        enabled.perform(get("/tool-invocations")).andExpect(status().isOk());
+        enabled.perform(get("/api/tool-invocations")).andExpect(status().isOk());
+    }
+
+    @Test
     void nonQuarantinedPathShouldPassThroughWhenDisabled() throws Exception {
         MockMvc mvc = mvc(AdvancedFeatureGate.demoDefaults());
 
@@ -154,6 +173,7 @@ class FeatureQuarantineInterceptorTests {
         MockMvc mvc = mvc(AdvancedFeatureGate.demoDefaults());
 
         mvc.perform(get("/api/billing-xyz")).andExpect(status().isOk());
+        mvc.perform(get("/api/cost-usage-records")).andExpect(status().isOk());
     }
 
     private MockMvc mvc(AdvancedFeatureGate gate) {
@@ -191,6 +211,8 @@ class FeatureQuarantineInterceptorTests {
                 "/knowledge-base/kb1/retrieval-strategy-templates",
                 "/knowledge-base/kb1/version-quality/compare",
                 "/mcp/servers", "/api/mcp/servers", "/api/mcp/servers-extra",
+                "/api/cost-usage:aggregate", "/api/cost-usage-records",
+                "/tool-invocations", "/api/tool-invocations",
                 "/agent/plugins/status"
         })
         public Map<String, String> ok() {

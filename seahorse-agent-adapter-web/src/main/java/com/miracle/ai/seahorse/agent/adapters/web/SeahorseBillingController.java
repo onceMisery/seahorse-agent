@@ -64,7 +64,7 @@ public class SeahorseBillingController {
 
     @PostMapping("/api/billing/subscribe")
     public ApiResponse<Object> subscribe(@RequestBody SubscribeRequest request) {
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         SubscribeRequest safeRequest = request == null
                 ? new SubscribeRequest(null)
                 : request;
@@ -74,7 +74,7 @@ public class SeahorseBillingController {
 
     @PostMapping("/api/billing/orders")
     public ApiResponse<Object> createOrder(@RequestBody CreateOrderRequest request) {
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         CreateOrderRequest safeRequest = request == null
                 ? new CreateOrderRequest(null, null)
                 : request;
@@ -104,7 +104,7 @@ public class SeahorseBillingController {
 
     @GetMapping("/api/billing/bills/{billNo}")
     public ApiResponse<Object> getBillDetail(@PathVariable String billNo) {
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         return ApiResponses.requireService(billingPortProvider, port -> {
             Bill bill = port.getBillDetail(billNo);
             // 账单详情此前只按 billNo 查询，猜到单号即可读到其他租户的账单。

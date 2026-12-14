@@ -36,6 +36,7 @@ import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.FieldRange;
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.FilterAnd;
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.MetadataFilterExpr;
 import com.miracle.ai.seahorse.agent.kernel.domain.vector.VectorChunk;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorCollectionAdminPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorIndexPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorSearchPort;
@@ -69,7 +70,8 @@ import java.util.stream.Collectors;
  * <p>该实现保持 legacy Milvus 表结构约定，collection 内字段固定为
  * {@code id/content/metadata/embedding}，从而保证默认 RAG 检索和入库行为不发生结构性变化。
  */
-public class MilvusVectorAdapter implements VectorSearchPort, VectorIndexPort, VectorCollectionAdminPort {
+public class MilvusVectorAdapter implements VectorSearchPort, VectorIndexPort, VectorCollectionAdminPort,
+        ComponentHealthPort {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final TypeReference<Map<String, Object>> METADATA_TYPE = new TypeReference<>() {
@@ -92,6 +94,18 @@ public class MilvusVectorAdapter implements VectorSearchPort, VectorIndexPort, V
     public MilvusVectorAdapter(MilvusClientV2 milvusClient, MilvusVectorProperties properties) {
         this.milvusClient = Objects.requireNonNull(milvusClient, "milvusClient must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try {
+            Integer count = milvusClient.listCollections().getCollectionNames().size();
+            return HealthResult.healthy("milvus reachable, collections=" + count);
+        } catch (Exception ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("Milvus health check failed: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     @Override

@@ -41,6 +41,7 @@ import com.miracle.ai.seahorse.agent.ports.outbound.model.RerankModelPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.model.TokenCounterPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.model.ToolCallCollector;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -76,7 +77,7 @@ import java.util.concurrent.ForkJoinPool;
  */
 public class OpenAiCompatibleModelAdapter implements ChatModelPort, StreamingChatModelPort,
         EmbeddingModelPort, RerankModelPort, ModelProviderPort, TokenCounterPort, ModelHealthPort,
-        ImageGenerationPort {
+        ImageGenerationPort, ComponentHealthPort {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleModelAdapter.class);
 
@@ -299,6 +300,28 @@ public class OpenAiCompatibleModelAdapter implements ChatModelPort, StreamingCha
 
     @Override
     public void recordFailure(String modelId, Throwable error) {
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try {
+            Request.Builder builder = new Request.Builder()
+                    .url(properties.baseUrl() + "/models")
+                    .get();
+            if (!properties.apiKey().isBlank()) {
+                builder.header(HEADER_AUTHORIZATION, "Bearer " + properties.apiKey());
+            }
+            try (Response response = httpClient.newCall(builder.build()).execute()) {
+                if (response.isSuccessful()) {
+                    return HealthResult.healthy("model endpoint reachable (HTTP " + response.code() + ")");
+                }
+                return HealthResult.unhealthy("model endpoint returned HTTP " + response.code());
+            }
+        } catch (IOException ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("model endpoint unreachable: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     private Map<String, Object> chatPayload(ChatRequest request, String modelId, boolean stream) {

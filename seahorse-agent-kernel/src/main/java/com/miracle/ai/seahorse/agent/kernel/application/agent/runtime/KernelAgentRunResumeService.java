@@ -547,7 +547,7 @@ public class KernelAgentRunResumeService {
 
     private <T> T callWithLeaseHeartbeat(String runId, String leaseOwner, Callable<T> operation) {
         requireLeaseRenewal(runId, leaseOwner);
-        String capturedTenant = TenantContext.capture();
+        String capturedTenant = TenantContext.captureRequired();
         Map<String, String> capturedMdc = MDC.getCopyOfContextMap();
         ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
         Future<T> future = executor.submit(() -> {

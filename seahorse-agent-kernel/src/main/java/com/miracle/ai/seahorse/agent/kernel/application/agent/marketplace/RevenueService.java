@@ -69,7 +69,7 @@ public class RevenueService {
             throw new IllegalArgumentException("creatorUserId must not be null");
         }
 
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         BigDecimal platformRate = RevenueShare.DEFAULT_PLATFORM_RATE;
 
         Optional<RevenueShare> existing = revenueShareRepository.findByAgentIdAndPeriod(agentId, period);

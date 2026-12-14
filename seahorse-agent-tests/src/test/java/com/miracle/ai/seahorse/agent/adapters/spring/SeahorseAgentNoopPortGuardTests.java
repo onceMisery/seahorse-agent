@@ -34,6 +34,8 @@ import org.springframework.context.annotation.Configuration;
 
 import java.util.Map;
 
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ReadinessProbePort;
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -243,6 +245,56 @@ class SeahorseAgentNoopPortGuardTests {
         com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRefinerPort noopMemoryRefinerPort() {
             return com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryRefinerPort.noop();
         }
+    }
+
+    @Test
+    void snapshotExposesLatestInspectionWithoutChangingClassification() {
+        detectionRunner
+                .withUserConfiguration(NoopMemoryVectorConfiguration.class)
+                .run(context -> {
+                    SeahorseAgentNoopPortGuard guard = context.getBean(SeahorseAgentNoopPortGuard.class);
+                    List<SeahorseAgentNoopPortGuard.Inspection> startupSnapshot = guard.snapshot();
+                    assertThat(startupSnapshot).isNotEmpty();
+                    assertThat(startupSnapshot)
+                            .filteredOn(i -> i.portClass()
+                                    == com.miracle.ai.seahorse.agent.ports.outbound.memory.MemoryVectorPort.class)
+                            .singleElement()
+                            .satisfies(i -> {
+                                assertThat(i.isNoopFallback()).isTrue();
+                                assertThat(i.riskClass())
+                                        .isEqualTo(SeahorseAgentNoopPortGuard.RiskClass.CLASS_B_WARN);
+                            });
+
+                    List<SeahorseAgentNoopPortGuard.Inspection> inspected = guard.inspect();
+                    assertThat(guard.snapshot()).containsExactlyElementsOf(inspected);
+                });
+    }
+
+    @Test
+    void readinessProbeReportsNoopGuardClassificationSummary() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        SeahorseAgentRuntimeGuardAutoConfiguration.class,
+                        SeahorseAgentReadinessAutoConfiguration.class))
+                .withUserConfiguration(
+                        RealClassAPortsConfiguration.class,
+                        NoopMemoryVectorConfiguration.class,
+                        NoopRefinerConfiguration.class)
+                .withBean(com.miracle.ai.seahorse.agent.adapters.web.AdvancedFeatureGate.class,
+                        com.miracle.ai.seahorse.agent.adapters.web.AdvancedFeatureGate::allEnabledForTests)
+                .withPropertyValues("seahorse-agent.runtime.noop-guard.enforce-class-a=false")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    ReadinessProbePort.ComponentStatus status = context.getBean(ReadinessProbePort.class)
+                            .probeComponents()
+                            .get("runtime.noop-ports");
+                    assertThat(status).isNotNull();
+                    assertThat(status.available()).isTrue();
+                    assertThat(status.adapterType()).isEqualTo("noop-fallback");
+                    assertThat(status.detail())
+                            .contains("Class B NoopFallback=1 [MemoryVectorPort]")
+                            .contains("Class C NoopFallback=1 [MemoryRefinerPort]");
+                });
     }
 
     @Test

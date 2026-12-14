@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -55,6 +56,15 @@ class KernelBillingServiceTenantTests {
 
         TenantContext.set("tenant-a");
         assertEquals(List.of(), service.getBillLineItems(1L));
+    }
+
+    @Test
+    void rejectsLineItemsWhenTenantIsMissing() {
+        BillRepositoryPort billRepository = mock(BillRepositoryPort.class);
+        KernelBillingService service = new KernelBillingService(billRepository,
+                mock(SubscriptionRepositoryPort.class), mock(SubscriptionPlanRepositoryPort.class));
+
+        assertThrows(IllegalStateException.class, () -> service.getBillLineItems(1L));
     }
 
     private static Bill bill(String tenantId) {

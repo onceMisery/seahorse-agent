@@ -55,6 +55,22 @@ final class ElasticsearchKeywordHttpClient {
         return execute(post(pathSuffix, body, JSON));
     }
 
+    String getRoot() {
+        Request.Builder builder = new Request.Builder()
+                .url(rootUrl())
+                .get();
+        addAuth(builder);
+        return execute(builder.build());
+    }
+
+    private HttpUrl rootUrl() {
+        HttpUrl base = HttpUrl.parse(properties.baseUrl());
+        if (base == null) {
+            throw new IllegalArgumentException("invalid Elasticsearch baseUrl: " + properties.baseUrl());
+        }
+        return base;
+    }
+
     String postNdjson(String pathSuffix, String body) {
         return execute(post(pathSuffix, body, NDJSON));
     }

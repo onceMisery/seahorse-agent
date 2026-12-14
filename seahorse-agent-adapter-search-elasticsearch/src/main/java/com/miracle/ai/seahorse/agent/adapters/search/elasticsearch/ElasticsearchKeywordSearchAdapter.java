@@ -34,6 +34,7 @@ import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.FilterAnd;
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.MetadataFilterExpr;
 import com.miracle.ai.seahorse.agent.ports.outbound.keyword.KeywordSearchPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.keyword.KeywordSearchRequest;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import okhttp3.OkHttpClient;
 
 import java.math.BigDecimal;
@@ -50,7 +51,7 @@ import java.util.Objects;
  * <p>动态 metadata 只消费 {@link KeywordSearchRequest#compiledFilter()} 的 AST，
  * 禁止在 adapter 内重新解析用户原始过滤 Map。
  */
-public class ElasticsearchKeywordSearchAdapter implements KeywordSearchPort {
+public class ElasticsearchKeywordSearchAdapter implements KeywordSearchPort, ComponentHealthPort {
 
     private static final String META_TENANT_ID = "tenant_id";
     private static final String META_KB_ID = "kb_id";
@@ -69,6 +70,18 @@ public class ElasticsearchKeywordSearchAdapter implements KeywordSearchPort {
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.httpClient = new ElasticsearchKeywordHttpClient(httpClient, properties);
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try {
+            httpClient.getRoot();
+            return HealthResult.healthy("elasticsearch reachable");
+        } catch (Exception ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("Elasticsearch health check failed: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     @Override

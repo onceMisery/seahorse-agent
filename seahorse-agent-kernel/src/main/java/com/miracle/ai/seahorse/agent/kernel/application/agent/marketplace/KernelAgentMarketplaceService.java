@@ -61,7 +61,7 @@ public class KernelAgentMarketplaceService implements AgentMarketplaceInboundPor
             throw new IllegalArgumentException("submittedBy 不能为空");
         }
 
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
 
         // 检查是否已有待审核的记录
         Optional<AgentPublishReview> existing = reviewRepository.findByAgentId(agentId);
@@ -140,7 +140,7 @@ public class KernelAgentMarketplaceService implements AgentMarketplaceInboundPor
             throw new IllegalArgumentException("userId 不能为空");
         }
 
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
 
         // 检查是否已订阅
         Optional<AgentSubscription> existing = subscriptionRepository.findByAgentIdAndUserId(agentId, userId);

@@ -78,7 +78,7 @@ public class KernelBillingService implements BillingInboundPort {
         if (billId == null) {
             return List.of();
         }
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         return billRepository.findById(billId)
                 .filter(bill -> Objects.equals(tenantId, bill.tenantId()))
                 .map(bill -> billRepository.findByBillId(billId))

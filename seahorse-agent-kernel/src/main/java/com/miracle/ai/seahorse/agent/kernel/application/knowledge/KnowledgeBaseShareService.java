@@ -63,7 +63,7 @@ public class KnowledgeBaseShareService {
             throw new IllegalArgumentException("maxAccessCount 不能为负数");
         }
 
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         String token = UUID.randomUUID().toString().replace("-", "");
         String passwordHash = password != null && !password.isBlank() ? hashPassword(password) : null;
         Instant now = Instant.now();

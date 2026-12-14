@@ -123,7 +123,7 @@ public class KernelKnowledgeDocumentService implements KnowledgeDocumentInboundP
         // Quota enforcement: check storage limit before uploading file
         if (quotaEnforcementService != null) {
             try {
-                String tenantId = TenantContext.get();
+                String tenantId = TenantContext.require();
                 quotaEnforcementService.checkStorageQuota(tenantId, safeCommand.file().size());
             } catch (com.miracle.ai.seahorse.agent.kernel.domain.billing.QuotaExceededException ex) {
                 throw ex;

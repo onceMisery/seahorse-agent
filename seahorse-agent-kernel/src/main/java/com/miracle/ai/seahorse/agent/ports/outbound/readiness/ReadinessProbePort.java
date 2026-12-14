@@ -39,5 +39,9 @@ public interface ReadinessProbePort {
         public static ComponentStatus unavailable(String detail) {
             return new ComponentStatus(false, "none", detail);
         }
+
+        public static ComponentStatus skipped(String detail) {
+            return new ComponentStatus(false, "skipped", detail);
+        }
     }
 }

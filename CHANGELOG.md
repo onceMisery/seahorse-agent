@@ -6,6 +6,47 @@
 
 ## [Unreleased]
 
+### 设计承诺一致性审计 · M1–M8 / L1–L3 收口（2026-12-14）
+
+#### Added
+- 端点归属机器化契约：共享控制器扫描器 `backend-endpoint-scanner.mjs`、运行时规则读取与分类器
+  `backend-endpoint-ownership.mjs`、显式策略文件 `backend-endpoint-ownership-policy.mjs` 与生成器
+  `generate-backend-endpoint-ownership.mjs`；生成 `frontend/src/services/backendEndpointOwnership.ts`
+  覆盖 566 个端点（`public/core/feature/quarantine`），未归类或策略过期时 `--check` fail-closed；
+  CI 后端与前端 job 均执行 manifest/ownership 契约检查（`npm run check:contracts`）。
+- 就绪探针健康接口 `ComponentHealthPort`：OpenAI 兼容模型、Local/Redis Cache、Elasticsearch、
+  Local/S3 对象存储、Milvus/PgVector 适配器接入轻量健康检查；readiness 统一支持超时、TTL 缓存、
+  异常详情脱敏，`embedding.dimension` 未配置显式返回 `skipped`。
+- `SeahorseAgentNoopPortGuard.snapshot()` 只读快照与 `/readiness` `runtime.noop-ports` 汇总：
+  A 类违规为 `FAILED/ERROR`，B/C 类 noop 为 `PASSED/WARN` 并列出端口。
+- 契约/回归测试：`BootstrapFeatureDefaultsContractTests`、`TenantWriteFailClosedTests`、
+  `SeahorseAgentReadinessHealthProbeTests`、`BillingPage.test.tsx`、`backendEndpointOwnership.test.ts`、
+  Jina canonical/legacy 自动装配测试及前端无伪清理接口契约测试。
+
+#### Changed
+- `TenantContext` 写路径/异步传播 fail-closed：`set/require/captureRequired` 拒绝空白租户，
+  `captureRequired()` 新增；Marketplace、Revenue、知识库分享/权限/版本/文档、Billing、
+  Agent Run resume、Definition/Billing Controller、GateResultRecorder、A2A 工具适配器改用
+  `require()/captureRequired()`；`get()` 仅保留显式兼容读路径。
+- `BillingPage` 套餐/订阅/账单分项错误态：403 明确提示 BILLING 功能未启用，5xx/其他展示原因并支持重试。
+- `resolveProductMode` 对未知 `VITE_SEAHORSE_PRODUCT_MODE` fail-fast，与服务端 `fromProperty` 对齐。
+- `SeahorseAgentRagWorkflowAutoConfiguration` 的 Jina rerank 配置改用 `Environment` 显式解析，
+  canonical `seahorse-agent.jina.*` 优先、legacy `seahorse.agent.jina.*` 兜底，空 API key fail-fast，
+  去除对隐式 BFPP 别名顺序的依赖。
+- `AgentTeamsPage` 状态徽标类型支持 `CANCELLED`，修复前端类型检查。
+
+#### Fixed
+- 移除无后端接口的记忆治理“清理建议/遗忘/合并”伪功能面板（`MemoryCleanupPanel`）及 Tab，
+  并以契约测试禁止引用不存在的 `/memories/governance/*` 端点。
+- `FeatureQuarantineInterceptor` 前缀匹配支持 `:` 段边界（`/api/cost-usage:aggregate` 正确门禁、
+  不误伤 `/api/cost-usage-records`）；`/tool-invocations`、`/api/tool-invocations` 纳入
+  `TOOL_CATALOG_MANAGEMENT` 门禁。
+- `application.properties` 注释明确 bootstrap 四基础管理域默认开启与扩展域默认禁用的分层语义。
+- `MilvusVectorAdapter` 健康检查适配 SDK 2.6.6 无参 `listCollections()` API。
+
+#### Security
+- 多租户写路径在未设置 `TenantContext` 时拒绝执行且不触碰仓储，新增无租户写操作拒绝测试。
+
 ### 核心运行时稳定性（2026-07-27 设计规范的实施批次）
 
 #### Added

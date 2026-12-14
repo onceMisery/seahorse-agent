@@ -90,6 +90,35 @@ class KernelReadinessServiceTests {
         assertEquals(ReadinessCheck.Severity.ERROR, check(summary, "vector.store").severity());
     }
 
+    @Test
+    void exposesNoopGuardSummaryWithWarningWhenNoopFallbacksRemain() {
+        Map<String, ComponentStatus> components = coreComponents();
+        components.put("runtime.noop-ports",
+                new ComponentStatus(true, "noop-fallback", "Class A ready; Class B NoopFallback=1 [MemoryVectorPort]"));
+
+        ReadinessSummary summary = new KernelReadinessService("demo", probe(components, Map.of())).getSummary();
+
+        ReadinessCheck check = check(summary, "runtime.noop-ports");
+        assertEquals(ReadinessCheck.Status.PASSED, check.status());
+        assertEquals(ReadinessCheck.Severity.WARN, check.severity());
+        assertTrue(check.message().contains("MemoryVectorPort"));
+        assertEquals(ReadinessSummary.OverallStatus.HEALTHY, summary.overall());
+    }
+
+    @Test
+    void blocksReadinessWhenClassAPortViolatesNoopGuard() {
+        Map<String, ComponentStatus> components = coreComponents();
+        components.put("runtime.noop-ports",
+                ComponentStatus.unavailable("Class A ports not production-ready: MemoryOutboxPort=>NoopFallback"));
+
+        ReadinessSummary summary = new KernelReadinessService("demo", probe(components, Map.of())).getSummary();
+
+        ReadinessCheck check = check(summary, "runtime.noop-ports");
+        assertEquals(ReadinessCheck.Status.FAILED, check.status());
+        assertEquals(ReadinessCheck.Severity.ERROR, check.severity());
+        assertEquals(ReadinessSummary.OverallStatus.BLOCKED, summary.overall());
+    }
+
     private static ReadinessCheck check(ReadinessSummary summary, String id) {
         return summary.checks().stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
     }

@@ -27,6 +27,7 @@ import com.miracle.ai.seahorse.agent.ports.outbound.cache.RateLimitDecision;
 import com.miracle.ai.seahorse.agent.ports.outbound.cache.RateLimiterPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.coordination.DistributedLockPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.id.IdGeneratorPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import org.redisson.api.RAtomicLong;
 import org.redisson.api.RBucket;
 import org.redisson.api.RLock;
@@ -48,7 +49,7 @@ import java.util.concurrent.TimeUnit;
  * 由外部 DI 容器注入 {@link RedissonClient} 后注册到端口注册表。
  */
 public class RedisCacheAdapter implements KeyValueCachePort, RateLimiterPort, PubSubPort,
-        DistributedLockPort, IdGeneratorPort {
+        DistributedLockPort, IdGeneratorPort, ComponentHealthPort {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String KEY_PREFIX = "seahorse:agent:";
@@ -97,6 +98,18 @@ public class RedisCacheAdapter implements KeyValueCachePort, RateLimiterPort, Pu
 
     public RedisCacheAdapter(RedissonClient redissonClient) {
         this.redissonClient = Objects.requireNonNull(redissonClient, "redissonClient must not be null");
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try {
+            redissonClient.getBucket(KEY_PREFIX + "health-check").isExists();
+            return HealthResult.healthy("redis reachable");
+        } catch (Exception ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("Redis health check failed: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     @Override

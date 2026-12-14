@@ -29,6 +29,8 @@ import com.miracle.ai.seahorse.agent.ports.outbound.model.StreamingChatModelPort
 import com.miracle.ai.seahorse.agent.ports.outbound.mq.MessageQueuePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ReadinessProbePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ReadinessProbePort.ComponentStatus;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort.HealthResult;
 import com.miracle.ai.seahorse.agent.ports.outbound.storage.ObjectStoragePort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorSearchPort;
 import org.springframework.beans.factory.ObjectProvider;
@@ -40,8 +42,18 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import javax.sql.DataSource;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * 系统就绪诊断自动配置。
@@ -73,6 +85,7 @@ public class SeahorseAgentReadinessAutoConfiguration {
             ObjectProvider<KeyValueCachePort> cache,
             ObjectProvider<MessageQueuePort> mq,
             ObjectProvider<ObjectStoragePort> storage,
+            ObjectProvider<SeahorseAgentNoopPortGuard> noopPortGuardProvider,
             @Value("${seahorse-agent.adapters.vector.type:noop}") String vectorType,
             @Value("${seahorse-agent.adapters.cache.type:local}") String cacheType,
             @Value("${seahorse-agent.adapters.mq.type:direct}") String mqType,
@@ -85,6 +98,8 @@ public class SeahorseAgentReadinessAutoConfiguration {
             boolean mqReadinessProbeEnabled,
             @Value("${seahorse-agent.adapters.mq.readiness-probe.topic:${seahorse.agent.adapters.mq.readiness-probe.topic:persistent://seahorse-agent/ai/readiness-probe}}")
             String mqReadinessProbeTopic,
+            @Value("${seahorse-agent.readiness.probe-timeout-ms:2000}") long probeTimeoutMs,
+            @Value("${seahorse-agent.readiness.probe-ttl-ms:30000}") long probeTtlMs,
             Environment environment
     ) {
         String configuredVectorType = resolveSeahorseAgentProperty(environment,
@@ -108,11 +123,23 @@ public class SeahorseAgentReadinessAutoConfiguration {
         int vectorDimension = resolveIntSeahorseAgentProperty(environment,
                 "seahorse-agent.adapters.vector.dimension", vectorDimensionValue, 0);
 
+        final long effectiveProbeTimeoutMs = Math.max(50L, probeTimeoutMs);
+        final long effectiveProbeTtlMs = Math.max(0L, probeTtlMs);
         return new ReadinessProbePort() {
             private static final long MQ_PROBE_TTL_MILLIS = 30_000L;
 
+            private final ExecutorService healthProbeExecutor = Executors.newCachedThreadPool(runnable -> {
+                Thread thread = new Thread(runnable, "seahorse-readiness-probe");
+                thread.setDaemon(true);
+                return thread;
+            });
+            private final Map<String, CachedProbe> healthProbeCache = new ConcurrentHashMap<>();
+
             private volatile ComponentStatus lastMqProbe;
             private volatile long lastMqProbeAt;
+
+            private record CachedProbe(ComponentStatus status, long checkedAt) {
+            }
 
             @Override
             public Map<String, ComponentStatus> probeComponents() {
@@ -127,38 +154,125 @@ public class SeahorseAgentReadinessAutoConfiguration {
                 // auth.default-admin — 是否存在至少一个用户（默认管理员已 seed）
                 map.put("auth.default-admin", probeDefaultAdmin(ds));
 
-                map.put("chat-model", chatModel.getIfAvailable() != null
-                        ? ComponentStatus.available(configuredAiType)
-                        : ComponentStatus.unavailable("StreamingChatModelPort not available"));
+                map.put("chat-model", probeWithHealth("chat-model", configuredAiType,
+                        chatModel.getIfAvailable(), "StreamingChatModelPort not available"));
 
                 // Embedding model availability — check if a separate embedding bean exists
                 // In practice, the embedding model is often part of the AI adapter
-                map.put("embedding-model", embeddingModel.getIfAvailable() != null
-                        ? ComponentStatus.available(configuredEmbeddingType)
-                        : ComponentStatus.unavailable("Embedding model not available"));
+                map.put("embedding-model", probeWithHealth("embedding-model", configuredEmbeddingType,
+                        embeddingModel.getIfAvailable(), "Embedding model not available"));
 
                 // embedding.dimension — 配置维度与向量库维度一致性
                 map.put("embedding.dimension", probeEmbeddingDimension(embeddingDimension, vectorDimension));
 
-                map.put("vector-store", vectorSearch.getIfAvailable() != null
-                        ? ComponentStatus.available(configuredVectorType)
-                        : ComponentStatus.unavailable("VectorSearchPort not available"));
+                map.put("vector-store", probeWithHealth("vector-store", configuredVectorType,
+                        vectorSearch.getIfAvailable(), "VectorSearchPort not available"));
 
-                map.put("keyword-search", keywordSearch.getIfAvailable() != null
-                        ? ComponentStatus.available(configuredKeywordSearchType)
-                        : ComponentStatus.unavailable("KeywordSearchPort not available"));
+                map.put("keyword-search", probeWithHealth("keyword-search", configuredKeywordSearchType,
+                        keywordSearch.getIfAvailable(), "KeywordSearchPort not available"));
 
-                map.put("cache", cache.getIfAvailable() != null
-                        ? ComponentStatus.available(configuredCacheType)
-                        : ComponentStatus.unavailable("KeyValueCachePort not available"));
+                map.put("cache", probeWithHealth("cache", configuredCacheType,
+                        cache.getIfAvailable(), "KeyValueCachePort not available"));
 
                 map.put("mq", probeMessageQueue(mq.getIfAvailable()));
 
-                map.put("storage", storage.getIfAvailable() != null
-                        ? ComponentStatus.available(configuredStorageType)
-                        : ComponentStatus.unavailable("ObjectStoragePort not available"));
+                map.put("storage", probeWithHealth("storage", configuredStorageType,
+                        storage.getIfAvailable(), "ObjectStoragePort not available"));
+
+                SeahorseAgentNoopPortGuard noopGuard = noopPortGuardProvider.getIfAvailable();
+                if (noopGuard != null) {
+                    map.put("runtime.noop-ports", probeNoopPorts(noopGuard));
+                }
 
                 return map;
+            }
+
+            private ComponentStatus probeNoopPorts(SeahorseAgentNoopPortGuard guard) {
+                List<SeahorseAgentNoopPortGuard.Inspection> inspections = guard.snapshot();
+                if (inspections.isEmpty()) {
+                    return ComponentStatus.skipped("Noop guard has not completed inspection");
+                }
+                List<String> classAViolations = new ArrayList<>();
+                List<String> classBNoops = new ArrayList<>();
+                List<String> classCNoops = new ArrayList<>();
+                for (SeahorseAgentNoopPortGuard.Inspection inspection : inspections) {
+                    switch (inspection.riskClass()) {
+                        case CLASS_A_FAIL_FAST -> {
+                            if (inspection.missing() || inspection.isNoopFallback()) {
+                                classAViolations.add(inspection.portClass().getSimpleName() + "=>"
+                                        + (inspection.missing() ? "missing" : "NoopFallback"));
+                            }
+                        }
+                        case CLASS_B_WARN -> {
+                            if (inspection.isNoopFallback()) {
+                                classBNoops.add(inspection.portClass().getSimpleName());
+                            }
+                        }
+                        case CLASS_C_OK -> {
+                            if (inspection.isNoopFallback()) {
+                                classCNoops.add(inspection.portClass().getSimpleName());
+                            }
+                        }
+                    }
+                }
+                if (!classAViolations.isEmpty()) {
+                    return ComponentStatus.unavailable("Class A ports not production-ready: "
+                            + String.join(", ", classAViolations));
+                }
+                String detail = "Class A ready; Class B NoopFallback=" + classBNoops.size()
+                        + (classBNoops.isEmpty() ? "" : " " + classBNoops)
+                        + "; Class C NoopFallback=" + classCNoops.size()
+                        + (classCNoops.isEmpty() ? "" : " " + classCNoops);
+                String adapterType = classBNoops.isEmpty() && classCNoops.isEmpty()
+                        ? "clean" : "noop-fallback";
+                return new ComponentStatus(true, adapterType, detail);
+            }
+
+            private ComponentStatus probeWithHealth(String componentId, String adapterType,
+                                                    Object bean, String missingDetail) {
+                if (bean == null) {
+                    return ComponentStatus.unavailable(missingDetail);
+                }
+                if (!(bean instanceof ComponentHealthPort healthPort)) {
+                    return ComponentStatus.available(adapterType, "bean registered");
+                }
+                long now = System.currentTimeMillis();
+                CachedProbe cached = healthProbeCache.get(componentId);
+                if (cached != null && now - cached.checkedAt() < effectiveProbeTtlMs) {
+                    return cached.status();
+                }
+                ComponentStatus status = runHealthProbe(componentId, adapterType, healthPort);
+                healthProbeCache.put(componentId, new CachedProbe(status, now));
+                return status;
+            }
+
+            private ComponentStatus runHealthProbe(String componentId, String adapterType,
+                                                   ComponentHealthPort healthPort) {
+                Future<HealthResult> future = healthProbeExecutor.submit(healthPort::checkHealth);
+                try {
+                    HealthResult result = future.get(effectiveProbeTimeoutMs, TimeUnit.MILLISECONDS);
+                    if (result == null) {
+                        return ComponentStatus.unavailable(componentId + " readiness probe returned no result");
+                    }
+                    if (result.available()) {
+                        return ComponentStatus.available(adapterType,
+                                CredentialTextRedactor.redact(Objects.requireNonNullElse(result.detail(), "")));
+                    }
+                    return ComponentStatus.unavailable(componentId + " readiness probe failed: "
+                            + CredentialTextRedactor.redact(Objects.requireNonNullElse(result.detail(),
+                            "unavailable")));
+                } catch (TimeoutException ex) {
+                    future.cancel(true);
+                    return ComponentStatus.unavailable(componentId + " readiness probe timed out after "
+                            + effectiveProbeTimeoutMs + "ms");
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+                    return ComponentStatus.unavailable(componentId + " readiness probe failed: "
+                            + rootMessage(cause));
+                } catch (Exception ex) {
+                    return ComponentStatus.unavailable(componentId + " readiness probe failed: "
+                            + rootMessage(ex));
+                }
             }
 
             private ComponentStatus probeDatabase(DataSource ds) {
@@ -279,7 +393,7 @@ public class SeahorseAgentReadinessAutoConfiguration {
             private ComponentStatus probeEmbeddingDimension(int embedDim, int vecDim) {
                 if (embedDim <= 0 || vecDim <= 0) {
                     // 未显式配置维度 → 跳过（不阻断），交由检查项标记为 skipped
-                    return new ComponentStatus(true, "unknown", "未配置显式维度，跳过一致性校验");
+                    return ComponentStatus.skipped("未配置显式维度，跳过一致性校验");
                 }
                 if (embedDim == vecDim) {
                     return ComponentStatus.available("consistent", "维度一致: " + embedDim);

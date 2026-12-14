@@ -56,7 +56,7 @@ public class KernelKnowledgeBaseVersionService {
             throw new IllegalArgumentException("operator 不能为空");
         }
 
-        String tenantId = TenantContext.get();
+        String tenantId = TenantContext.require();
         int nextVersionNumber = repositoryPort.findMaxVersionNumber(kbId).orElse(0) + 1;
 
         KnowledgeBaseVersion version = new KnowledgeBaseVersion(
@@ -137,6 +137,8 @@ public class KernelKnowledgeBaseVersionService {
             throw new IllegalArgumentException("operator 不能为空");
         }
 
+        String tenantId = TenantContext.require();
+
         // 查询目标版本
         KnowledgeBaseVersion target = repositoryPort.findByKbIdAndVersion(kbId, targetVersion)
                 .orElseThrow(() -> new IllegalArgumentException("目标版本不存在：" + targetVersion));
@@ -145,7 +147,6 @@ public class KernelKnowledgeBaseVersionService {
         int currentVersionNumber = repositoryPort.findMaxVersionNumber(kbId).orElse(0);
 
         // 创建保护性快照（回滚前的当前状态）
-        String tenantId = TenantContext.get();
         KnowledgeBaseVersion protectiveSnapshot = new KnowledgeBaseVersion(
                 null,
                 kbId,

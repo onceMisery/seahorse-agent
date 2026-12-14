@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { ADVANCED_ADMIN_FEATURES } from "./productMode";
+import { ADVANCED_ADMIN_FEATURES, resolveProductMode } from "./productMode";
 
 const repoRoot = resolve(__dirname, "../../..");
 
@@ -14,6 +14,21 @@ function readRepoSource(relativePath: string) {
 function readFrontendSource(relativePath: string) {
   return readFileSync(resolve(__dirname, "..", relativePath), "utf8").replace(/\r\n/g, "\n");
 }
+
+describe("product mode resolution", () => {
+  it("accepts supported values and defaults only when unset", () => {
+    expect(resolveProductMode(undefined)).toBe("demo");
+    expect(resolveProductMode("")).toBe("demo");
+    expect(resolveProductMode(" demo ")).toBe("demo");
+    expect(resolveProductMode("enterprise")).toBe("enterprise");
+    expect(resolveProductMode("enterprise-platform")).toBe("enterprise");
+    expect(resolveProductMode("RAG")).toBe("rag");
+  });
+
+  it("fails fast on unknown product mode values like the backend", () => {
+    expect(() => resolveProductMode("invalid-mode")).toThrowError(/VITE_SEAHORSE_PRODUCT_MODE/);
+  });
+});
 
 describe("advanced admin feature contract", () => {
   it("covers every backend AdvancedFeature enum value without unknown keys", () => {

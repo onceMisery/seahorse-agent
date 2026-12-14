@@ -17,10 +17,13 @@
 
 package com.miracle.ai.seahorse.agent.adapters.spring;
 
+import com.miracle.ai.seahorse.agent.adapters.ai.JinaRerankModelAdapter;
 import com.miracle.ai.seahorse.agent.kernel.application.retrieval.CachedRetrievalEngine;
+import com.miracle.ai.seahorse.agent.ports.outbound.retrieval.RerankModelPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,6 +37,56 @@ class SeahorseAgentRagWorkflowAutoConfigurationTests {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(CachedRetrievalEngine.class);
+        });
+    }
+
+    @Test
+    void createsJinaRerankerFromCanonicalProperties() {
+        contextRunner
+                .withPropertyValues(
+                        "seahorse-agent.jina.api-key=canonical-key",
+                        "seahorse-agent.jina.rerank-model=canonical-model")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RerankModelPort port = context.getBean(RerankModelPort.class);
+                    assertThat(port).isInstanceOf(JinaRerankModelAdapter.class);
+                    assertThat(ReflectionTestUtils.getField(port, "apiKey")).isEqualTo("canonical-key");
+                    assertThat(ReflectionTestUtils.getField(port, "model")).isEqualTo("canonical-model");
+                });
+    }
+
+    @Test
+    void keepsLegacyJinaPropertyAliasWorking() {
+        contextRunner
+                .withPropertyValues("seahorse.agent.jina.api-key=legacy-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RerankModelPort port = context.getBean(RerankModelPort.class);
+                    assertThat(port).isInstanceOf(JinaRerankModelAdapter.class);
+                    assertThat(ReflectionTestUtils.getField(port, "apiKey")).isEqualTo("legacy-key");
+                    assertThat(ReflectionTestUtils.getField(port, "model"))
+                            .isEqualTo("jina-reranker-v2-base-multilingual");
+                });
+    }
+
+    @Test
+    void canonicalJinaPropertyWinsOverLegacyAlias() {
+        contextRunner
+                .withPropertyValues(
+                        "seahorse-agent.jina.api-key=canonical-key",
+                        "seahorse.agent.jina.api-key=legacy-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    RerankModelPort port = context.getBean(RerankModelPort.class);
+                    assertThat(ReflectionTestUtils.getField(port, "apiKey")).isEqualTo("canonical-key");
+                });
+    }
+
+    @Test
+    void doesNotCreateJinaRerankerWithoutApiKey() {
+        contextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean(RerankModelPort.class);
         });
     }
 }

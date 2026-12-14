@@ -32,6 +32,7 @@ import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.FieldRange;
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.FilterAnd;
 import com.miracle.ai.seahorse.agent.kernel.domain.retrieval.filter.MetadataFilterExpr;
 import com.miracle.ai.seahorse.agent.kernel.domain.vector.VectorChunk;
+import com.miracle.ai.seahorse.agent.ports.outbound.readiness.ComponentHealthPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorCollectionAdminPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorIndexPort;
 import com.miracle.ai.seahorse.agent.ports.outbound.vector.VectorSearchPort;
@@ -57,7 +58,8 @@ import java.util.stream.Collectors;
  * <p>该实现将 pgvector 的 {@code ::vector}、{@code embedding <=> ?::vector} 等方言
  * 封装在 L3 adapter 内，L1/L2 仅依赖统一向量端口。
  */
-public class PgVectorAdapter implements VectorSearchPort, VectorIndexPort, VectorCollectionAdminPort {
+public class PgVectorAdapter implements VectorSearchPort, VectorIndexPort, VectorCollectionAdminPort,
+        ComponentHealthPort {
 
     private static final String META_COLLECTION_NAME = "collection_name";
     private static final String META_TENANT_ID = "tenant_id";
@@ -78,6 +80,22 @@ public class PgVectorAdapter implements VectorSearchPort, VectorIndexPort, Vecto
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
+    }
+
+    @Override
+    public HealthResult checkHealth() {
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(SQL_EXTENSION_EXISTS)) {
+            if (rs.next() && rs.getLong(1) > 0) {
+                return HealthResult.healthy("pgvector extension installed");
+            }
+            return HealthResult.unhealthy("pgvector extension missing");
+        } catch (Exception ex) {
+            String message = ex.getMessage();
+            return HealthResult.unhealthy("PgVector health check failed: "
+                    + (message == null || message.isBlank() ? ex.getClass().getSimpleName() : message));
+        }
     }
 
     @Override

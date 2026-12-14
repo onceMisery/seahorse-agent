@@ -74,9 +74,30 @@ public class KernelReadinessService implements ReadinessInboundPort {
         checks.add(checkCache(components, adapterTypes));
         checks.add(checkMessageQueue(components, adapterTypes));
         checks.add(checkStorage(components, adapterTypes));
+        if (components.containsKey("runtime.noop-ports")) {
+            checks.add(checkNoopPorts(components.get("runtime.noop-ports")));
+        }
         checks.add(checkFeatureFlags());
 
         return checks;
+    }
+
+    private ReadinessCheck checkNoopPorts(ComponentStatus status) {
+        if (status == null || "skipped".equals(status.adapterType())) {
+            String detail = status == null ? null : status.detail();
+            return ReadinessCheck.skipped("runtime.noop-ports", "运行期降级端口",
+                    detail == null || detail.isBlank() ? "Noop guard 未执行或未启用" : detail);
+        }
+        if (!status.available()) {
+            return ReadinessCheck.failed("runtime.noop-ports", "运行期降级端口", Severity.ERROR,
+                    Objects.requireNonNullElse(status.detail(), "Class A 端口未就绪"),
+                    "A 类端口缺失或绑定 NoopFallback，写入/审计可能丢失",
+                    "替换为真实实现；仅在兼容排障时设置 seahorse-agent.runtime.noop-guard.enforce-class-a=false",
+                    "");
+        }
+        Severity severity = "noop-fallback".equals(status.adapterType()) ? Severity.WARN : Severity.INFO;
+        return ReadinessCheck.passed("runtime.noop-ports", "运行期降级端口", severity,
+                Objects.requireNonNullElse(status.detail(), "Noop guard 未发现 Class A 风险"));
     }
 
     private ReadinessCheck checkAppBoot() {
@@ -126,8 +147,9 @@ public class KernelReadinessService implements ReadinessInboundPort {
     private ReadinessCheck checkEmbeddingDimension(Map<String, ComponentStatus> components) {
         Severity severity = isDemo() ? Severity.WARN : Severity.ERROR;
         ComponentStatus dim = components.get("embedding.dimension");
-        // 未配置显式维度：available=true 且 adapterType=unknown → skipped
-        if (dim != null && dim.available() && "unknown".equals(dim.adapterType())) {
+        // 未配置显式维度：skipped 显式语义，不再伪装为 available=true
+        if (dim != null && ("skipped".equals(dim.adapterType())
+                || (dim.available() && "unknown".equals(dim.adapterType())))) {
             return ReadinessCheck.skipped("embedding.dimension", "Embedding 维度一致性",
                     "未配置显式 embedding/向量库维度，跳过一致性校验");
         }

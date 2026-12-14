@@ -1189,10 +1189,6 @@ export const backendEndpointManifest = [
   },
   {
     "method": "POST",
-    "path": "/"
-  },
-  {
-    "method": "POST",
     "path": "/a2a"
   },
   {
@@ -1786,6 +1782,26 @@ export const backendEndpointManifest = [
   {
     "method": "POST",
     "path": "/intent-tree/batch/enable"
+  },
+  {
+    "method": "POST",
+    "path": "/internal/sandbox/runtime/artifacts"
+  },
+  {
+    "method": "POST",
+    "path": "/internal/sandbox/runtime/close"
+  },
+  {
+    "method": "POST",
+    "path": "/internal/sandbox/runtime/executions"
+  },
+  {
+    "method": "POST",
+    "path": "/internal/sandbox/runtime/session-ownership"
+  },
+  {
+    "method": "POST",
+    "path": "/internal/sandbox/runtime/sessions"
   },
   {
     "method": "POST",

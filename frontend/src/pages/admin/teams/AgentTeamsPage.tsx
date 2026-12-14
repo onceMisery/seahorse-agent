@@ -23,19 +23,23 @@ import {
   startAgentTeamRun,
   type AgentTeamDefinition,
   type AgentTeamNodeStatus,
-  type AgentTeamRun
+  type AgentTeamRun,
+  type AgentTeamRunStatus
 } from "@/services/agentTeamService";
 import { getErrorMessage } from "@/utils/error";
 
-const NODE_STATUS_COLORS: Record<AgentTeamNodeStatus, string> = {
+type AgentTeamBadgeStatus = AgentTeamNodeStatus | AgentTeamRunStatus;
+
+const NODE_STATUS_COLORS: Record<AgentTeamBadgeStatus, string> = {
   PENDING: "bg-slate-100 text-slate-600",
   RUNNING: "bg-blue-100 text-blue-700",
   SUCCEEDED: "bg-emerald-100 text-emerald-700",
   FAILED: "bg-red-100 text-red-700",
-  SKIPPED: "bg-amber-100 text-amber-700"
+  SKIPPED: "bg-amber-100 text-amber-700",
+  CANCELLED: "bg-slate-200 text-slate-600"
 };
 
-function nodeBadge(status?: AgentTeamNodeStatus) {
+function nodeBadge(status?: AgentTeamBadgeStatus) {
   if (!status) return null;
   return (
     <span className={`rounded px-1.5 py-0.5 font-mono text-xs ${NODE_STATUS_COLORS[status]}`}>

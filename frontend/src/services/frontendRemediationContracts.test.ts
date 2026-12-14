@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -70,6 +70,42 @@ describe("frontend remediation contracts", () => {
   it("does not expose the missing single agent template endpoint", () => {
     expect("getAgentTemplate" in agentFactoryService).toBe(false);
     expect(readSource("services/agentFactoryService.ts")).not.toContain("/api/agent-templates/${");
+  });
+
+  it("does not expose unimplemented memory cleanup endpoints or fake empty fallbacks", () => {
+    expect(
+      existsSync(resolve(srcRoot, "pages/admin/memory-governance/components/MemoryCleanupPanel.tsx"))
+    ).toBe(false);
+    const governancePage = readSource("pages/admin/memory-governance/MemoryGovernancePage.tsx");
+    expect(governancePage).not.toContain("MemoryCleanupPanel");
+    expect(governancePage).not.toContain("清理建议");
+
+    const forbiddenEndpoints = [
+      "/memories/governance/cleanup-suggestions",
+      "/memories/governance/forget",
+      "/memories/governance/merge"
+    ];
+    const sourceFiles: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = resolve(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (
+          /\.(ts|tsx)$/.test(entry.name) &&
+          !/\.test\.(ts|tsx)$/.test(entry.name)
+        ) {
+          sourceFiles.push(full);
+        }
+      }
+    };
+    walk(srcRoot);
+    for (const file of sourceFiles) {
+      const source = readFileSync(file, "utf8");
+      for (const endpoint of forbiddenEndpoints) {
+        expect(source, `${file} references ${endpoint}`).not.toContain(endpoint);
+      }
+    }
   });
 
   it("links official docs buttons to the official repository without GitHub API calls", () => {

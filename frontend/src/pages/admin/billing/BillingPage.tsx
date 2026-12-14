@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import {
+  AlertCircle,
   CreditCard,
   Check,
   Zap,
@@ -7,6 +8,7 @@ import {
   Building2,
   FileText,
   Loader2,
+  RefreshCw,
   Sparkles,
   HardDrive,
   Activity
@@ -48,6 +50,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import * as billingService from "@/services/billingService";
+import { isHttpStatus } from "@/services/optionalEndpoint";
 import type {
   SubscriptionPlan,
   Subscription,
@@ -89,6 +92,17 @@ function statusBadgeVariant(status: string): "default" | "secondary" | "destruct
   return "outline";
 }
 
+function describeBillingError(error: unknown, target: string): string {
+  if (isHttpStatus(error, 403)) {
+    return `${target}加载被拒绝（403）：计费功能未启用，请联系管理员开启 BILLING 功能。`;
+  }
+  const message =
+    error && typeof error === "object" && "message" in error
+      ? String((error as { message?: unknown }).message ?? "")
+      : "";
+  return `${target}加载失败：${message || "服务异常，请稍后重试"}`;
+}
+
 function statusLabel(status: string): string {
   const map: Record<string, string> = {
     ACTIVE: "活跃",
@@ -116,6 +130,9 @@ export function BillingPage() {
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [loadingSub, setLoadingSub] = useState(true);
   const [loadingBills, setLoadingBills] = useState(false);
+  const [plansError, setPlansError] = useState<string | null>(null);
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
+  const [billsError, setBillsError] = useState<string | null>(null);
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -131,11 +148,13 @@ export function BillingPage() {
 
   const fetchPlans = async () => {
     setLoadingPlans(true);
+    setPlansError(null);
     try {
       const data = await billingService.listPlans();
       setPlans(Array.isArray(data) ? data : []);
-    } catch {
-      // silent – toast already shown by interceptor
+    } catch (error) {
+      setPlans([]);
+      setPlansError(describeBillingError(error, "套餐"));
     } finally {
       setLoadingPlans(false);
     }
@@ -143,11 +162,13 @@ export function BillingPage() {
 
   const fetchSubscription = async () => {
     setLoadingSub(true);
+    setSubscriptionError(null);
     try {
       const data = await billingService.getActiveSubscription();
       setSubscription(data as Subscription);
-    } catch {
+    } catch (error) {
       setSubscription(null);
+      setSubscriptionError(describeBillingError(error, "订阅信息"));
     } finally {
       setLoadingSub(false);
     }
@@ -155,11 +176,13 @@ export function BillingPage() {
 
   const fetchBills = async () => {
     setLoadingBills(true);
+    setBillsError(null);
     try {
       const data = await billingService.listBills(1, 50);
       setBills(Array.isArray(data) ? data : []);
-    } catch {
+    } catch (error) {
       setBills([]);
+      setBillsError(describeBillingError(error, "账单"));
     } finally {
       setLoadingBills(false);
     }
@@ -243,6 +266,17 @@ export function BillingPage() {
   // Render helpers
   // ---------------------------------------------------------------------------
 
+  const renderLoadError = (message: string, onRetry: () => void, retryLabel: string) => (
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50/60 px-4 py-6 text-center">
+      <AlertCircle className="h-5 w-5 text-red-500" />
+      <p className="text-sm text-red-700">{message}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+        {retryLabel}
+      </Button>
+    </div>
+  );
+
   const renderSubscriptionCard = () => {
     if (loadingSub) {
       return (
@@ -250,6 +284,16 @@ export function BillingPage() {
           <CardContent className="flex items-center gap-3 py-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
             加载订阅信息…
+          </CardContent>
+        </Card>
+      );
+    }
+
+    if (subscriptionError) {
+      return (
+        <Card>
+          <CardContent className="py-6">
+            {renderLoadError(subscriptionError, fetchSubscription, "重试加载订阅")}
           </CardContent>
         </Card>
       );
@@ -354,6 +398,10 @@ export function BillingPage() {
       );
     }
 
+    if (plansError) {
+      return renderLoadError(plansError, fetchPlans, "重试加载套餐");
+    }
+
     if (plans.length === 0) {
       return (
         <p className="py-8 text-center text-sm text-slate-500">
@@ -442,6 +490,10 @@ export function BillingPage() {
           加载账单…
         </div>
       );
+    }
+
+    if (billsError) {
+      return renderLoadError(billsError, fetchBills, "重试加载账单");
     }
 
     if (bills.length === 0) {
