@@ -36,8 +36,8 @@ public class SeahorseFeatureController {
     public Map<String, Object> features() {
         Map<String, Object> featureStates = new LinkedHashMap<>();
         for (AdvancedFeature feature : AdvancedFeature.values()) {
-            boolean visible = advancedFeatureGate.productMode() != ProductMode.DEMO;
             boolean enabled = advancedFeatureGate.isEnabled(feature);
+            boolean visible = enabled || advancedFeatureGate.productMode() != ProductMode.DEMO;
             featureStates.put(feature.name(), Map.of(
                     "enabled", enabled,
                     "visible", visible,

@@ -73,7 +73,7 @@ const recentAdminEntries = [
   {
     label: "计费管理",
     route: 'path: "billing"',
-    menu: 'path: "/admin/billing", label: "计费管理"',
+    menu: 'path: "/admin/billing", feature: "BILLING", label: "计费管理"',
     breadcrumb: 'billing: "计费管理"'
   },
   {
@@ -91,7 +91,7 @@ const recentAdminEntries = [
   {
     label: "运营审计",
     route: 'path: "audit-logs"',
-    menu: 'path: "/admin/audit-logs", feature: "TENANT_MANAGEMENT", label: "运营审计"',
+    menu: 'path: "/admin/audit-logs", feature: "AUDIT_LOG", label: "运营审计"',
     breadcrumb: '"audit-logs": "运营审计"'
   }
 ];

@@ -33,9 +33,12 @@ import java.util.Optional;
 /**
  * Quota enforcement service that checks subscription limits before resource-consuming operations.
  *
- * <p>All checks are designed to be fail-open: if no active subscription exists or the
- * quota system is not configured, the check passes silently. This ensures backward
- * compatibility when the billing module is not yet active.
+ * <p>When {@code failClosedOnUnavailable} is enabled (the default in production
+ * auto-configuration), a failure while reading subscription or usage data blocks the
+ * operation with {@code QUOTA_CHECK_UNAVAILABLE}. Compatibility mode (false) keeps the
+ * legacy fail-open behaviour for environments where billing is not yet active.
+ *
+ * <p>A tenant without an active subscription is not subject to quota limits in either mode.
  */
 public class QuotaEnforcementService {
 
@@ -225,7 +228,11 @@ public class QuotaEnforcementService {
             }
             return sub;
         } catch (Exception ex) {
-            // Fail-open: if subscription lookup fails, don't block the operation
+            if (failClosedOnUnavailable) {
+                throw new QuotaExceededException("QUOTA_CHECK_UNAVAILABLE",
+                        "Subscription lookup failed while enforcing quota: " + ex.getMessage());
+            }
+            // 兼容模式：订阅查询失败时不阻断操作
             return null;
         }
     }
@@ -235,6 +242,10 @@ public class QuotaEnforcementService {
             Long result = supplier.get();
             return result != null ? result : 0L;
         } catch (Exception ex) {
+            if (failClosedOnUnavailable) {
+                throw new QuotaExceededException("QUOTA_CHECK_UNAVAILABLE",
+                        "Quota usage lookup failed while enforcing quota: " + ex.getMessage());
+            }
             return 0L;
         }
     }

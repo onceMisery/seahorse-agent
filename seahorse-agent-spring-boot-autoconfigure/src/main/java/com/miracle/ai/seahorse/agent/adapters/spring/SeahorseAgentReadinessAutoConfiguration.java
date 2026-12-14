@@ -119,9 +119,7 @@ public class SeahorseAgentReadinessAutoConfiguration {
                 Map<String, ComponentStatus> map = new LinkedHashMap<>();
 
                 DataSource ds = dataSource.getIfAvailable();
-                map.put("database", ds != null
-                        ? ComponentStatus.available("postgresql")
-                        : ComponentStatus.unavailable("DataSource not available"));
+                map.put("database", probeDatabase(ds));
 
                 // db.migration — 核心表存在即视为迁移已应用（幂等升级器在启动时执行）
                 map.put("db.migration", probeMigration(ds));
@@ -161,6 +159,26 @@ public class SeahorseAgentReadinessAutoConfiguration {
                         : ComponentStatus.unavailable("ObjectStoragePort not available"));
 
                 return map;
+            }
+
+            private ComponentStatus probeDatabase(DataSource ds) {
+                if (ds == null) {
+                    return ComponentStatus.unavailable("DataSource not available");
+                }
+                try (var conn = ds.getConnection()) {
+                    if (conn == null) {
+                        return ComponentStatus.unavailable("DataSource returned no connection");
+                    }
+                    if (!conn.isValid(2)) {
+                        return ComponentStatus.unavailable("database connection validation failed");
+                    }
+                    var meta = conn.getMetaData();
+                    String productName = meta != null ? meta.getDatabaseProductName() : null;
+                    String adapterType = hasText(productName) ? productName.trim() : "unknown";
+                    return ComponentStatus.available(adapterType, "connection validated");
+                } catch (Exception e) {
+                    return ComponentStatus.unavailable("database probe failed: " + failureMessage(e));
+                }
             }
 
             private ComponentStatus probeMessageQueue(MessageQueuePort mqPort) {

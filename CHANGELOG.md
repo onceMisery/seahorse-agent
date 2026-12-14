@@ -60,13 +60,31 @@
 - 默认模型上下文窗口预算（32_768）与安全档位开关决策下沉到 `ModelContextWindowPort`。
 
 #### Fixed
+- 非核心能力隔离补齐（2026-12-14 设计承诺一致性审计）：`FeatureQuarantineInterceptor`
+  将 `MEMORY_GOVERNANCE` / `RAG_EVALUATION` / `METADATA_GOVERNANCE` 的记忆治理、
+  元数据治理与知识库嵌套接口纳入门禁，补齐 `/users`、MCP server 双路径及策略工单；
+  仅豁免聊天链路 `POST /memories/conflicts/interactive-resolve`；路径按段/正则匹配。
+- 前端能力契约与后端 `AdvancedFeature` 对齐：`ADVANCED_ADMIN_FEATURES` 将不存在的
+  `TENANT_MANAGEMENT`/`MARKETPLACE_REVIEW`/`USER_MANAGEMENT` 映射为 `ADMIN`/`MARKETPLACE`，
+  新增 `BILLING`/`RUN_EXPERIMENT`/`PLUGIN`/`NOTIFICATION`；`/admin/run-experiments`、
+  `/admin/plugins`、`/admin/audit-logs` 路由与菜单改用专属功能键，`/admin/users` 与
+  `/admin/billing` 补 `withFeature` 守卫；`ToolCatalogPage` 按 `MCP_TOOL` 真实门控并
+  新增前后端枚举覆盖的契约测试。
+- `/api/features` 在 DEMO 模式下核心功能返回 `enabled=true` 但 `visible=false` 的
+  自相矛盾修正为 `visible = enabled || productMode != DEMO`。
+- Readiness `database` 探针不再仅判断 DataSource Bean 存在，改为真实获取连接、
+  `isValid(2)` 校验并上报数据库产品名，失败详情经 `CredentialTextRedactor` 脱敏；
+  移除 `SeahorseAgentRagWorkflowAutoConfiguration` 中永远返回空列表且无消费者的
+  `CachedRetrievalEngine` 占位 Bean。
 - 核心能力加固批次（P0/P1，落地 `docs/优化实施计划.md` 剩余项）：
   `CachedRetrievalEngine` 在租户隔离键（此前已修）之上补齐容量上限
   （默认 4096，FIFO 淘汰 + 失效清理，消除长尾无界内存泄漏）；
-  `DefaultContextWeaver` 三参重载改为合并注入——ContextPack 与用户记忆
-  （Correction Ledger / Profile KV 等强事实）共享同一预算同时进入 prompt，
-  不再因命中 ContextPack 而整体丢弃记忆；`DefaultMemoryRouter` 将
-  PROFILE 轨道加入默认集合，画像不再依赖问句关键词臆想才召回。
+  `ContextPackRuntimeAssembler` 将 Correction Ledger / Profile KV 强事实的候选权重
+  由 0.6 提升到 0.9（仍低于本轮输入的 1.0），使 2000-token 预算截断时优先保留画像
+  强事实而非先丢弃——ContextPack 是唯一授权事实源（6 类记忆均已带 ResourceRef/citation
+  提升进 Pack），weave 层保持"Pack 优先、空则回退"以避免同一事实重复注入和收尾指令
+  自相矛盾；`DefaultMemoryRouter` 将 PROFILE 轨道加入默认集合，画像不再依赖问句
+  关键词臆想才召回。
 - 配额检查故障静默放行（fail-open）改为 fail-closed（设计 §9 必需依赖语义）。
 - `AiModelConfigController` 六个端点吞掉认证异常导致登录过期返回 200 错误信封的问题。
 - 前端 SSE 终态幂等：同一序列号去重、首个终态事件后忽略迟到事件。

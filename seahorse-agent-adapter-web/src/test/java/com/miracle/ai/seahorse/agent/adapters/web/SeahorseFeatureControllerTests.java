@@ -55,4 +55,18 @@ class SeahorseFeatureControllerTests {
         assertThat(sandbox.get("visible")).isEqualTo(false);
         assertThat((String) sandbox.get("reason")).contains("demo");
     }
+
+    @Test
+    void shouldExposeEnabledCoreFeaturesInConsumerMode() {
+        SeahorseFeatureController controller = new SeahorseFeatureController(
+                AdvancedFeatureGate.demoDefaults());
+
+        Map<String, Object> response = controller.features();
+
+        Map<?, ?> features = (Map<?, ?>) response.get("features");
+        Map<?, ?> toolCatalog = (Map<?, ?>) features.get("TOOL_CATALOG_MANAGEMENT");
+        assertThat(toolCatalog.get("enabled")).isEqualTo(true);
+        assertThat(toolCatalog.get("visible")).isEqualTo(true);
+        assertThat(toolCatalog.get("reason")).isEqualTo("");
+    }
 }

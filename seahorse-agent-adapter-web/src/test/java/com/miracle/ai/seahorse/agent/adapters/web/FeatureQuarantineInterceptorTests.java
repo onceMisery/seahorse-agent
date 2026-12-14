@@ -31,34 +31,122 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class FeatureQuarantineInterceptorTests {
 
+    private static final String[] QUARANTINED_PATHS = {
+            "/api/billing/plans",
+            "/marketplace/listings",
+            "/api/admin/users",
+            "/users",
+            "/users/1",
+            "/memory-review/items",
+            "/api/policy-adjustment-tickets",
+            "/memories/quality-snapshots",
+            "/memories/conflicts",
+            "/memories/conflicts/c1/resolve",
+            "/memories/profile-facts",
+            "/memories/corrections",
+            "/memories/operations",
+            "/memories/outbox",
+            "/memories/health",
+            "/memories/readiness",
+            "/memories/policy-config",
+            "/memories/governance/run",
+            "/memories/maintenance/run",
+            "/memories/maintenance-runs",
+            "/memories/recall-quality/evaluate",
+            "/memories/traces",
+            "/metadata-backfill/jobs/j1",
+            "/metadata-dictionaries/items",
+            "/metadata-extraction/results",
+            "/metadata-quarantine/items",
+            "/metadata-review/items",
+            "/metadata-schema/fields/f1",
+            "/knowledge-base/kb1/metadata-backfill/jobs",
+            "/knowledge-base/kb1/metadata-quality/report",
+            "/knowledge-base/kb1/metadata-schema/fields",
+            "/knowledge-base/kb1/retrieval-quality/evaluate",
+            "/knowledge-base/kb1/retrieval-evaluation-datasets",
+            "/knowledge-base/kb1/retrieval-strategy-templates",
+            "/knowledge-base/kb1/version-quality/compare",
+            "/mcp/servers",
+            "/api/mcp/servers",
+            "/agent/plugins/status"
+    };
+
+    private static final String[] PASS_THROUGH_PATHS = {
+            "/rag/v3/chat",
+            "/memories",
+            "/memories/short_term/m1",
+            "/memories/conflicts/interactive-resolve",
+            "/user/me",
+            "/api/billing-xyz",
+            "/memory-review-extra",
+            "/metadata-review-extra",
+            "/api/mcp/servers-extra",
+            "/knowledge-base/kb1/metadata-backfill-extra",
+            "/knowledge-base/kb1/retrieval-quality-extra"
+    };
+
     @Test
     void quarantinedPathShouldReturnStable403WhenFeatureDisabled() throws Exception {
         MockMvc mvc = mvc(AdvancedFeatureGate.demoDefaults());
 
-        mvc.perform(get("/api/billing/plans"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
-        mvc.perform(get("/marketplace/listings"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
-        mvc.perform(get("/api/admin/users"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+        for (String path : QUARANTINED_PATHS) {
+            mvc.perform(get(path))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+        }
     }
 
     @Test
     void quarantinedPathShouldPassThroughWhenFeatureEnabled() throws Exception {
         MockMvc mvc = mvc(AdvancedFeatureGate.allEnabledForTests());
 
-        mvc.perform(get("/api/billing/plans")).andExpect(status().isOk());
-        mvc.perform(get("/api/admin/users")).andExpect(status().isOk());
+        for (String path : QUARANTINED_PATHS) {
+            mvc.perform(get(path)).andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void coreInteractiveConflictResolveShouldPassThroughWhenMemoryGovernanceDisabled() throws Exception {
+        MockMvc mvc = mvc(AdvancedFeatureGate.demoDefaults());
+
+        mvc.perform(get("/memories")).andExpect(status().isOk());
+        mvc.perform(get("/memories/short_term/m1")).andExpect(status().isOk());
+        mvc.perform(get("/memories/conflicts/interactive-resolve")).andExpect(status().isOk());
+    }
+
+    @Test
+    void eachQuarantinedDomainShouldUseItsOwnFeatureGate() throws Exception {
+        AdvancedFeatureGate onlyMemoryGovernance = AdvancedFeatureGate.configured(
+                ProductMode.DEMO,
+                Map.of(AdvancedFeature.MEMORY_GOVERNANCE, true));
+        MockMvc mvc = mvc(onlyMemoryGovernance);
+
+        mvc.perform(get("/memory-review/items")).andExpect(status().isOk());
+        mvc.perform(get("/api/policy-adjustment-tickets")).andExpect(status().isOk());
+        mvc.perform(get("/memories/conflicts")).andExpect(status().isOk());
+
+        mvc.perform(get("/metadata-review/items"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+        mvc.perform(get("/knowledge-base/kb1/retrieval-quality/evaluate"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+        mvc.perform(get("/api/mcp/servers"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
+        mvc.perform(get("/users"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ADVANCED_FEATURE_DISABLED"));
     }
 
     @Test
     void nonQuarantinedPathShouldPassThroughWhenDisabled() throws Exception {
         MockMvc mvc = mvc(AdvancedFeatureGate.demoDefaults());
 
-        mvc.perform(get("/rag/v3/chat")).andExpect(status().isOk());
+        for (String path : PASS_THROUGH_PATHS) {
+            mvc.perform(get(path)).andExpect(status().isOk());
+        }
     }
 
     @Test
@@ -78,8 +166,33 @@ class FeatureQuarantineInterceptorTests {
     @RestController
     static class ProbeController {
 
-        @GetMapping({"/api/billing/plans", "/api/billing-xyz", "/marketplace/listings", "/api/admin/users",
-                "/rag/v3/chat"})
+        @GetMapping({
+                "/api/billing/plans", "/api/billing-xyz", "/marketplace/listings", "/api/admin/users",
+                "/users", "/users/1", "/user/me", "/rag/v3/chat",
+                "/memory-review/items", "/memory-review-extra",
+                "/api/policy-adjustment-tickets",
+                "/memories", "/memories/short_term/m1",
+                "/memories/quality-snapshots", "/memories/conflicts", "/memories/conflicts/c1/resolve",
+                "/memories/conflicts/interactive-resolve",
+                "/memories/profile-facts", "/memories/corrections", "/memories/operations",
+                "/memories/outbox", "/memories/health", "/memories/readiness", "/memories/policy-config",
+                "/memories/governance/run", "/memories/maintenance/run", "/memories/maintenance-runs",
+                "/memories/recall-quality/evaluate", "/memories/traces",
+                "/metadata-backfill/jobs/j1", "/metadata-dictionaries/items", "/metadata-extraction/results",
+                "/metadata-quarantine/items", "/metadata-review/items", "/metadata-review-extra",
+                "/metadata-schema/fields/f1",
+                "/knowledge-base/kb1/metadata-backfill/jobs",
+                "/knowledge-base/kb1/metadata-backfill-extra",
+                "/knowledge-base/kb1/metadata-quality/report",
+                "/knowledge-base/kb1/metadata-schema/fields",
+                "/knowledge-base/kb1/retrieval-quality/evaluate",
+                "/knowledge-base/kb1/retrieval-quality-extra",
+                "/knowledge-base/kb1/retrieval-evaluation-datasets",
+                "/knowledge-base/kb1/retrieval-strategy-templates",
+                "/knowledge-base/kb1/version-quality/compare",
+                "/mcp/servers", "/api/mcp/servers", "/api/mcp/servers-extra",
+                "/agent/plugins/status"
+        })
         public Map<String, String> ok() {
             return Map.of("code", "0");
         }

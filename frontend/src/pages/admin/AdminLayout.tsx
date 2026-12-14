@@ -124,7 +124,7 @@ const menuGroups: MenuGroup[] = [
       { path: "/admin/agent-runs", feature: "AGENT_RUN_MANAGEMENT", label: "Agent 运行", icon: Workflow },
       { path: "/admin/run-profiles", feature: "AGENT_RUN_MANAGEMENT", label: "运行方案", icon: ClipboardCheck },
       { path: "/admin/role-cards", feature: "AGENT_RUN_MANAGEMENT", label: "角色卡", icon: FileText },
-      { path: "/admin/run-experiments", feature: "AGENT_RUN_MANAGEMENT", label: "对话实验", icon: FlaskConical },
+      { path: "/admin/run-experiments", feature: "RUN_EXPERIMENT", label: "对话实验", icon: FlaskConical },
       { path: "/admin/agent-inspector", feature: "AI_INFRA_CONSOLE", label: "Agent 检视器", icon: ScanSearch },
       { path: "/admin/agent-teams", feature: "AGENT_HANDOFF", label: "Agent 团队编排", icon: GitBranch },
       { path: "/admin/ai-infra", feature: "AI_INFRA_CONSOLE", label: "Agent 控制台", icon: Cpu },
@@ -137,7 +137,7 @@ const menuGroups: MenuGroup[] = [
     title: "集成",
     items: [
       { path: "/admin/integrations/connectors", feature: "CONNECTOR_MANAGEMENT", label: "OpenAPI 连接器", icon: Plug },
-      { path: "/admin/plugins", feature: "MCP_TOOL", label: "插件管理", icon: Package },
+      { path: "/admin/plugins", feature: "PLUGIN", label: "插件管理", icon: Package },
       { path: "/admin/secrets", feature: "SECRET_MANAGEMENT", label: "密钥管理", icon: KeyRound }
     ]
   },
@@ -147,15 +147,15 @@ const menuGroups: MenuGroup[] = [
       { path: "/admin/security/resource-acl", feature: "RESOURCE_ACL_MANAGEMENT", label: "资源 ACL", icon: Lock },
       { path: "/admin/security/access-decisions", feature: "RESOURCE_ACL_MANAGEMENT", label: "访问决策", icon: Scale },
       { path: "/admin/security/quotas", feature: "QUOTA_MANAGEMENT", label: "配额策略", icon: ShieldCheck },
-      { path: "/admin/users", label: "用户管理", icon: Users }
+      { path: "/admin/users", feature: "USER_MANAGEMENT", label: "用户管理", icon: Users }
     ]
   },
   {
     title: "SaaS 运营",
     items: [
-      { path: "/admin/billing", label: "计费管理", icon: CreditCard },
+      { path: "/admin/billing", feature: "BILLING", label: "计费管理", icon: CreditCard },
       { path: "/admin/tenants", feature: "TENANT_MANAGEMENT", label: "租户管理", icon: Building2 },
-      { path: "/admin/audit-logs", feature: "TENANT_MANAGEMENT", label: "运营审计", icon: FileText },
+      { path: "/admin/audit-logs", feature: "AUDIT_LOG", label: "运营审计", icon: FileText },
       { path: "/admin/marketplace-review", feature: "MARKETPLACE_REVIEW", label: "市场审核", icon: ClipboardCheck }
     ]
   },

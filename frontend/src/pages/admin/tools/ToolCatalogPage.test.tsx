@@ -14,11 +14,19 @@ vi.mock("sonner", () => ({
   }
 }));
 
+const { featureStateMock } = vi.hoisted(() => ({
+  featureStateMock: vi.fn((feature: string) => {
+    void feature;
+    return { enabled: true, visible: true, reason: "" };
+  })
+}));
+
 vi.mock("@/config/productMode", () => ({
   ADVANCED_ADMIN_FEATURES: {
-    TOOL_CATALOG_MANAGEMENT: "TOOL_CATALOG_MANAGEMENT"
+    TOOL_CATALOG_MANAGEMENT: "TOOL_CATALOG_MANAGEMENT",
+    MCP_TOOL: "MCP_TOOL"
   },
-  getAdvancedFeatureState: () => ({ enabled: true })
+  getAdvancedFeatureState: featureStateMock
 }));
 
 vi.mock("@/services/toolCatalogService", async () => {
@@ -43,6 +51,7 @@ vi.mock("@/services/mcpServerService", () => ({
 describe("ToolCatalogPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    featureStateMock.mockImplementation(() => ({ enabled: true, visible: true, reason: "" }));
     Object.defineProperty(HTMLElement.prototype, "hasPointerCapture", {
       configurable: true,
       value: () => false
@@ -87,6 +96,34 @@ describe("ToolCatalogPage", () => {
         { toolId: "local-echo.extra", provider: "MCP", enabled: true }
       ]
     });
+  });
+
+  it("does not call MCP server APIs when MCP_TOOL is disabled", async () => {
+    featureStateMock.mockImplementation((feature: string) =>
+      feature === "MCP_TOOL"
+        ? { enabled: false, visible: false, reason: "当前为演示模式，此功能不可用" }
+        : { enabled: true, visible: true, reason: "" }
+    );
+    vi.mocked(listTools).mockResolvedValue({
+      records: [],
+      total: 0,
+      current: 1,
+      pages: 1
+    });
+
+    render(
+      <MemoryRouter>
+        <ToolCatalogPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(listTools).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/MCP 服务管理未启用/)).toBeInTheDocument();
+    });
+    expect(listMcpServers).not.toHaveBeenCalled();
   });
 
   it("labels tool_search as deferred discovery instead of a normal eager tool", async () => {

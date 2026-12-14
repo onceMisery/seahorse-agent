@@ -63,6 +63,12 @@ final class ContextPackRuntimeAssembler {
     private static final int TOKEN_CHAR_RATIO = 4;
     private static final double USER_INPUT_SCORE = 1.0D;
     private static final double DEFAULT_CONFIDENCE = 1.0D;
+    /**
+     * 强事实记忆（Correction Ledger / Profile KV）的候选权重。必须高于普通记忆与 RAG
+     * 分块，否则在 2000-token 预算下会被检索分块挤掉——这正是"回答里丢了用户画像
+     * 强事实"的根因。仍低于 USER_INPUT，保证本轮问句永远优先。
+     */
+    private static final double STRONG_FACT_MEMORY_SCORE = 0.9D;
     private static final double DEFAULT_MEMORY_SCORE = 0.6D;
     private static final double DEFAULT_RAG_SCORE = 0.5D;
     private static final String CLARIFICATION_SOURCE_ID = "route-clarification";
@@ -231,12 +237,19 @@ final class ContextPackRuntimeAssembler {
             return;
         }
         int sequence = 1;
-        sequence = addMemoryList(candidates, memoryContext.getCorrectionMemories(), userId, tenantId, sequence);
-        sequence = addMemoryList(candidates, memoryContext.getProfileMemories(), userId, tenantId, sequence);
-        sequence = addMemoryList(candidates, memoryContext.getShortTermMemories(), userId, tenantId, sequence);
-        sequence = addMemoryList(candidates, memoryContext.getBusinessDocumentMemories(), userId, tenantId, sequence);
-        sequence = addMemoryList(candidates, memoryContext.getLongTermMemories(), userId, tenantId, sequence);
-        addMemoryList(candidates, memoryContext.getSemanticMemories(), userId, tenantId, sequence);
+        // 强事实（纠错/画像）优先于普通记忆与 RAG 分块，避免预算截断时先丢用户画像。
+        sequence = addMemoryList(candidates, memoryContext.getCorrectionMemories(), userId, tenantId, sequence,
+                STRONG_FACT_MEMORY_SCORE);
+        sequence = addMemoryList(candidates, memoryContext.getProfileMemories(), userId, tenantId, sequence,
+                STRONG_FACT_MEMORY_SCORE);
+        sequence = addMemoryList(candidates, memoryContext.getShortTermMemories(), userId, tenantId, sequence,
+                DEFAULT_MEMORY_SCORE);
+        sequence = addMemoryList(candidates, memoryContext.getBusinessDocumentMemories(), userId, tenantId, sequence,
+                DEFAULT_MEMORY_SCORE);
+        sequence = addMemoryList(candidates, memoryContext.getLongTermMemories(), userId, tenantId, sequence,
+                DEFAULT_MEMORY_SCORE);
+        addMemoryList(candidates, memoryContext.getSemanticMemories(), userId, tenantId, sequence,
+                DEFAULT_MEMORY_SCORE);
         addRouteClarification(candidates, memoryContext, userId, tenantId);
     }
 
@@ -272,7 +285,8 @@ final class ContextPackRuntimeAssembler {
                               List<MemoryItem> memories,
                               String userId,
                               String tenantId,
-                              int sequence) {
+                              int sequence,
+                              double priorityScore) {
         if (memories == null || memories.isEmpty()) {
             return sequence;
         }
@@ -284,12 +298,19 @@ final class ContextPackRuntimeAssembler {
             }
             String sourceId = firstText(memory.getId(), MEMORY_SOURCE_PREFIX + next);
             String ownerUserId = firstText(memory.getUserId(), userId);
+            // 强事实保留其语义权重（relevance/importance）作细分排序，但整体抬到 priorityScore
+            // 基线之上；普通记忆维持原 DEFAULT_MEMORY_SCORE 语义不变。
+            double baseScore = ratio(memory.getRelevanceScore(),
+                    ratio(memory.getImportanceScore(), DEFAULT_MEMORY_SCORE));
+            double score = priorityScore > DEFAULT_MEMORY_SCORE
+                    ? Math.max(priorityScore, baseScore)
+                    : baseScore;
             candidates.add(new ContextBuildItemCandidate(
                     ContextItemSourceType.MEMORY,
                     sourceId,
                     content,
                     null,
-                    ratio(memory.getRelevanceScore(), ratio(memory.getImportanceScore(), DEFAULT_MEMORY_SCORE)),
+                    score,
                     ratio(memory.getConfidenceLevel(), DEFAULT_CONFIDENCE),
                     ContextSensitivity.CONFIDENTIAL,
                     new ResourceRef(ContextResourceType.MEMORY, sourceId, tenantId, ownerUserId,

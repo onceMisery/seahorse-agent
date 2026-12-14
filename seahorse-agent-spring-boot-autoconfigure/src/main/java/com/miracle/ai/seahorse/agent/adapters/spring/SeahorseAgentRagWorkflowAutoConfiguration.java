@@ -18,7 +18,6 @@
 package com.miracle.ai.seahorse.agent.adapters.spring;
 
 import com.miracle.ai.seahorse.agent.adapters.ai.JinaRerankModelAdapter;
-import com.miracle.ai.seahorse.agent.kernel.application.retrieval.CachedRetrievalEngine;
 import com.miracle.ai.seahorse.agent.kernel.application.retrieval.NoOpQueryRewriteAdapter;
 import com.miracle.ai.seahorse.agent.kernel.application.workflow.KernelWorkflowVisualizationService;
 import com.miracle.ai.seahorse.agent.kernel.application.workflow.WorkflowEventPublisher;
@@ -42,7 +41,6 @@ import org.springframework.context.annotation.Configuration;
  * <ul>
  *   <li>{@link JinaRerankModelAdapter} — when {@code seahorse.agent.jina.api-key} is set</li>
  *   <li>{@link NoOpQueryRewriteAdapter} — when no other {@link QueryRewritePort} bean exists</li>
- *   <li>{@link CachedRetrievalEngine} — always, with default 10-minute TTL</li>
  *   <li>{@link KernelWorkflowVisualizationService} — when repository port is available</li>
  *   <li>{@link WorkflowEventPublisher} — always</li>
  * </ul>
@@ -71,15 +69,6 @@ public class SeahorseAgentRagWorkflowAutoConfiguration {
     @ConditionalOnMissingBean(name = "advancedRagQueryRewritePort")
     public QueryRewritePort noOpQueryRewriteAdapter() {
         return new NoOpQueryRewriteAdapter();
-    }
-
-    /**
-     * Cached retrieval engine with default 10-minute TTL.
-     */
-    @Bean
-    @ConditionalOnMissingBean(CachedRetrievalEngine.class)
-    public CachedRetrievalEngine<?> cachedRetrievalEngine() {
-        return new CachedRetrievalEngine<>((query, options) -> java.util.List.of());
     }
 
     // ── Module 08: Workflow Visualization ────────────────────────────

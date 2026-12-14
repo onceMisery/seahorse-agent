@@ -94,10 +94,17 @@ public class ToolInvocationReconciliationService {
                 if (entry == null) {
                     continue;
                 }
-                if (reconcileOne(entry)) {
-                    fromSibling++;
-                } else {
-                    resolvedAsFailed++;
+                try {
+                    if (reconcileOne(entry)) {
+                        fromSibling++;
+                    } else {
+                        resolvedAsFailed++;
+                    }
+                } catch (RuntimeException ex) {
+                    // A single bad record must not abort the whole batch; leave it UNKNOWN
+                    // so a later round can retry after the transient failure clears.
+                    LOGGER.warn("Reconciliation failed for tool invocation {}, will retry next round",
+                            entry.invocationId(), ex);
                 }
             }
             return new ToolInvocationReconciliationResult(fromSibling, resolvedAsFailed);

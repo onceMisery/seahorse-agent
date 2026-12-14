@@ -12,7 +12,7 @@ import { listPluginStatuses, getPluginHealth, savePluginStatus, type PluginStatu
 import { getErrorMessage } from "@/utils/error";
 
 export function PluginManagementPage() {
-  const featureState = getAdvancedFeatureState(ADVANCED_ADMIN_FEATURES.MCP_TOOL);
+  const featureState = getAdvancedFeatureState(ADVANCED_ADMIN_FEATURES.PLUGIN);
   const [plugins, setPlugins] = useState<PluginStatus[]>([]);
   const [health, setHealth] = useState<PluginHealthSummary | null>(null);
   const [loading, setLoading] = useState(false);

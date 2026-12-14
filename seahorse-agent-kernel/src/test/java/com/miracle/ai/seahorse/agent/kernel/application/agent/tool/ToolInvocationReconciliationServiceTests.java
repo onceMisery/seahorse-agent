@@ -111,6 +111,32 @@ class ToolInvocationReconciliationServiceTests {
     }
 
     @Test
+    void shouldContinueBatchWhenSingleEntryFails() {
+        ToolInvocationAuditEntry broken = entry("inv-broken", "key-broken", ToolInvocationStatus.UNKNOWN,
+                NOW.minusSeconds(3600));
+        ToolInvocationAuditEntry healthy = entry("inv-healthy", "key-healthy", ToolInvocationStatus.UNKNOWN,
+                NOW.minusSeconds(3600));
+        RecordingAuditQueryPort queryPort = new RecordingAuditQueryPort(List.of(broken, healthy)) {
+            @Override
+            public Optional<ToolInvocationAuditEntry> findLatestTerminalByIdempotencyKey(
+                    String tenantId, String idempotencyKey) {
+                if ("key-broken".equals(idempotencyKey)) {
+                    throw new IllegalStateException("transient lookup failure");
+                }
+                return super.findLatestTerminalByIdempotencyKey(tenantId, idempotencyKey);
+            }
+        };
+        RecordingAuditPort auditPort = new RecordingAuditPort();
+        ToolInvocationReconciliationService service = service(queryPort, auditPort);
+
+        ToolInvocationReconciliationService.ToolInvocationReconciliationResult result = service.reconcile();
+
+        assertEquals(1, result.resolvedAsFailed());
+        assertEquals(1, auditPort.completions.size());
+        assertEquals("inv-healthy", auditPort.completions.get(0).invocationId());
+    }
+
+    @Test
     void shouldSkipScanWhenLockIsHeldByAnotherInstance() {
         RecordingAuditQueryPort queryPort = new RecordingAuditQueryPort(List.of());
         RecordingAuditPort auditPort = new RecordingAuditPort();
@@ -153,7 +179,7 @@ class ToolInvocationReconciliationServiceTests {
                 finishedAt);
     }
 
-    private static final class RecordingAuditQueryPort implements ToolInvocationAuditQueryPort {
+    private static class RecordingAuditQueryPort implements ToolInvocationAuditQueryPort {
         private final List<ToolInvocationAuditEntry> unresolvedUnknowns;
         private final Map<String, ToolInvocationAuditEntry> terminalSiblings = new HashMap<>();
         private Instant lastCutoff;

@@ -51,6 +51,8 @@ function isApprovalRequiredTestResult(result?: McpServerTestResult) {
 
 export function ToolCatalogPage() {
   const featureState = getAdvancedFeatureState(ADVANCED_ADMIN_FEATURES.TOOL_CATALOG_MANAGEMENT);
+  const mcpFeatureState = getAdvancedFeatureState(ADVANCED_ADMIN_FEATURES.MCP_TOOL);
+  const mcpEnabled = mcpFeatureState.enabled;
   const navigate = useNavigate();
 
   const [pageData, setPageData] = useState<PageResult<ToolItem> | null>(null);
@@ -94,7 +96,12 @@ export function ToolCatalogPage() {
     }
   }, [pageNo, keyword, providerFilter, riskFilter, enabledFilter]);
 
-  const loadMcpServers = async () => {
+  const loadMcpServers = useCallback(async () => {
+    if (!mcpEnabled) {
+      setMcpServers([]);
+      setMcpLoading(false);
+      return;
+    }
     try {
       setMcpLoading(true);
       setMcpServers(await listMcpServers());
@@ -104,7 +111,7 @@ export function ToolCatalogPage() {
     } finally {
       setMcpLoading(false);
     }
-  };
+  }, [mcpEnabled]);
 
   useEffect(() => {
     if (!featureState.enabled) return;
@@ -114,7 +121,7 @@ export function ToolCatalogPage() {
   useEffect(() => {
     if (!featureState.enabled) return;
     loadMcpServers();
-  }, [featureState.enabled]);
+  }, [featureState.enabled, loadMcpServers]);
 
   const handleSearch = () => {
     setPageNo(1);
@@ -267,7 +274,8 @@ export function ToolCatalogPage() {
             </div>
             <Badge variant="secondary">{mcpServers.length} 个服务</Badge>
           </div>
-          {mcpLoading ? (
+          {mcpEnabled ? (
+            mcpLoading ? (
             <div className="text-sm text-muted-foreground">正在加载 MCP 服务...</div>
           ) : mcpServers.length === 0 ? (
             <div className="text-sm text-muted-foreground">暂无 MCP 服务</div>
@@ -369,6 +377,11 @@ export function ToolCatalogPage() {
                   </div>
                 );
               })}
+            </div>
+          )
+          ) : (
+            <div className="text-sm text-muted-foreground">
+              MCP 服务管理未启用：{mcpFeatureState.reason || "当前功能未开启"}
             </div>
           )}
         </CardContent>

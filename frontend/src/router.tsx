@@ -258,7 +258,7 @@ const advancedAdminRoutes = [
   { path: "agent-runs", element: withFeature(ADVANCED_ADMIN_FEATURES.AGENT_RUN_MANAGEMENT, "Agent 运行管理", <AgentRunListPage />) },
   { path: "run-profiles", element: withFeature(ADVANCED_ADMIN_FEATURES.AGENT_RUN_MANAGEMENT, "运行方案", <RunProfilePage />) },
   { path: "role-cards", element: withFeature(ADVANCED_ADMIN_FEATURES.AGENT_RUN_MANAGEMENT, "角色卡", <RoleCardPage />) },
-  { path: "run-experiments", element: withFeature(ADVANCED_ADMIN_FEATURES.AGENT_RUN_MANAGEMENT, "对话实验", <RunExperimentPage />) },
+  { path: "run-experiments", element: withFeature(ADVANCED_ADMIN_FEATURES.RUN_EXPERIMENT, "对话实验", <RunExperimentPage />) },
   { path: "rag-evaluation", element: withFeature(ADVANCED_ADMIN_FEATURES.RAG_EVALUATION, "RAG 评测", <RagEvaluationPage />) },
   { path: "rag-evaluation/:kbId/:datasetId", element: withFeature(ADVANCED_ADMIN_FEATURES.RAG_EVALUATION, "RAG 评测", <RetrievalDatasetDetailPage />) },
   { path: "rag-strategies", element: withFeature(ADVANCED_ADMIN_FEATURES.RAG_EVALUATION, "策略模板", <RetrievalStrategyTemplatePage />) },
@@ -270,7 +270,7 @@ const advancedAdminRoutes = [
   { path: "integrations/connectors", element: withFeature(ADVANCED_ADMIN_FEATURES.CONNECTOR_MANAGEMENT, "OpenAPI 连接器", <OpenApiConnectorPage />) },
   { path: "integrations/connectors/:connectorId", element: withFeature(ADVANCED_ADMIN_FEATURES.CONNECTOR_MANAGEMENT, "OpenAPI 连接器", <OpenApiConnectorDetailPage />) },
   { path: "memory-governance", element: withFeature(ADVANCED_ADMIN_FEATURES.MEMORY_GOVERNANCE, "记忆治理", <MemoryGovernancePage />) },
-  { path: "plugins", element: withFeature(ADVANCED_ADMIN_FEATURES.MCP_TOOL, "插件管理", <PluginManagementPage />) },
+  { path: "plugins", element: withFeature(ADVANCED_ADMIN_FEATURES.PLUGIN, "插件管理", <PluginManagementPage />) },
   { path: "audit", element: withFeature(ADVANCED_ADMIN_FEATURES.AUDIT_LOG, "审计日志", <AuditEventPage />) },
   { path: "cost", element: withFeature(ADVANCED_ADMIN_FEATURES.COST_ANALYTICS, "成本分析", <CostAnalyticsPage />) },
   { path: "sandbox", element: withFeature(ADVANCED_ADMIN_FEATURES.SANDBOX, "沙箱", <SandboxPage />) }
@@ -400,10 +400,10 @@ export const router = createBrowserRouter([
           { path: "mappings", element: <QueryTermMappingPage /> },
           { path: "context-packs", element: <ContextPackPage /> },
           { path: "task-templates", element: <TaskTemplatePage /> },
-          { path: "users", element: <UserListPage /> },
-          { path: "billing", element: <BillingPage /> },
+          { path: "users", element: withFeature(ADVANCED_ADMIN_FEATURES.USER_MANAGEMENT, "用户管理", <UserListPage />) },
+          { path: "billing", element: withFeature(ADVANCED_ADMIN_FEATURES.BILLING, "计费管理", <BillingPage />) },
           { path: "tenants", element: withFeature(ADVANCED_ADMIN_FEATURES.TENANT_MANAGEMENT, "租户管理", <TenantListPage />) },
-          { path: "audit-logs", element: withFeature(ADVANCED_ADMIN_FEATURES.TENANT_MANAGEMENT, "审计日志", <AuditLogPage />) },
+          { path: "audit-logs", element: withFeature(ADVANCED_ADMIN_FEATURES.AUDIT_LOG, "审计日志", <AuditLogPage />) },
           { path: "marketplace-review", element: withFeature(ADVANCED_ADMIN_FEATURES.MARKETPLACE_REVIEW, "市场审核", <MarketplaceReviewPage />) }
         ]
       },
