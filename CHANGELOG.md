@@ -34,6 +34,8 @@
   canonical `seahorse-agent.jina.*` 优先、legacy `seahorse.agent.jina.*` 兜底，空 API key fail-fast，
   去除对隐式 BFPP 别名顺序的依赖。
 - `AgentTeamsPage` 状态徽标类型支持 `CANCELLED`，修复前端类型检查。
+- `complexity-baseline.txt` 按评审更新公开端口基线 `359 → 360`（新增出站健康端口
+  `ComponentHealthPort`）并同步端口目录 Java 文件计数 `787 → 795`，其余棘轮指标不变。
 
 #### Fixed
 - 移除无后端接口的记忆治理“清理建议/遗忘/合并”伪功能面板（`MemoryCleanupPanel`）及 Tab，
